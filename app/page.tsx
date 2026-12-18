@@ -1,250 +1,224 @@
 // app/page.tsx
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { motion, Variants } from 'framer-motion';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+
+gsap.registerPlugin(ScrollTrigger);
 
 export default function Home() {
   const currentYear = new Date().getFullYear();
-  const [stars, setStars] = useState<{ top: string; left: string }[]>([]);
+  const mainRef = useRef<HTMLElement>(null);
 
-  // Fix Hydration Mismatch by generating random positions only on the client
   useEffect(() => {
-    const generatedStars = [...Array(8)].map(() => ({
-      top: `${Math.random() * 100}%`,
-      left: `${Math.random() * 100}%`,
-    }));
-    setStars(generatedStars);
+    if (!mainRef.current) return;
+    const ctx = gsap.context(() => {
+      gsap.from('.home-hero-stagger', {
+        opacity: 0,
+        y: 34,
+        duration: 1.0,
+        stagger: 0.14,
+        ease: 'power3.out',
+      });
+
+      gsap.to('.home-blob-1', {
+        x: 30,
+        y: -24,
+        scale: 1.12,
+        duration: 7,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
+
+      gsap.to('.home-blob-2', {
+        x: -36,
+        y: 26,
+        scale: 1.1,
+        duration: 8.5,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
+
+      gsap.to('.home-float-card-1', {
+        y: -14,
+        duration: 3.6,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
+
+      gsap.to('.home-float-card-2', {
+        y: 14,
+        duration: 4.1,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+        delay: 0.5,
+      });
+
+      gsap.utils.toArray<HTMLElement>('.home-scroll-reveal').forEach((el) => {
+        gsap.fromTo(
+          el,
+          { opacity: 0, y: 36 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.95,
+            ease: 'power3.out',
+            scrollTrigger: {
+              trigger: el,
+              start: 'top 84%',
+              once: true,
+            },
+          }
+        );
+      });
+    }, mainRef);
+
+    return () => ctx.revert();
   }, []);
 
-  // Animation variants
-  const fadeInUp: Variants = {
-    hidden: { opacity: 0, y: 40 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: "easeOut" } }
-  };
-
-  const staggerContainer: Variants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: { staggerChildren: 0.2 }
-    }
-  };
-
   return (
-    <main className="bg-[#fdfbf7] text-[#5c3a21] overflow-x-hidden">
-
-      {/* --- HERO SECTION --- */}
+    <main ref={mainRef} className="bg-[#faf6f0] text-[#35261d] overflow-x-hidden paper-grain">
+      {/* HERO SECTION */}
       <section className="min-h-screen flex flex-col items-center justify-center relative px-6 text-center">
-        {/* Animated Background Blobs */}
         <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-          <motion.div
-            animate={{
-              scale: [1, 1.2, 1],
-              x: [0, 30, 0],
-              y: [0, -20, 0]
-            }}
-            transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute top-20 left-[10%] w-72 h-72 bg-[#e4a6a1]/20 rounded-full blur-3xl"
-          />
-          <motion.div
-            animate={{
-              scale: [1, 1.1, 1],
-              x: [0, -40, 0],
-              y: [0, 30, 0]
-            }}
-            transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute bottom-20 right-[10%] w-96 h-96 bg-[#8a4b3b]/10 rounded-full blur-3xl"
-          />
+          <div className="home-blob-1 absolute top-20 left-[10%] w-80 h-80 bg-[#e8b4ae]/25 rounded-full blur-3xl" />
+          <div className="home-blob-2 absolute bottom-20 right-[10%] w-96 h-96 bg-[#b89158]/15 rounded-full blur-3xl" />
         </div>
 
-        <motion.div
-          variants={staggerContainer}
-          initial="hidden"
-          animate="visible"
-          className="relative z-10"
-        >
-          <motion.span variants={fadeInUp} className="uppercase tracking-[0.5em] text-[10px] font-bold text-[#8a6b52] mb-6 block">
-            Est. 2026 • Your Journey Begins
-          </motion.span>
+        <div className="relative z-10 max-w-4xl mx-auto">
+          <span className="home-hero-stagger uppercase tracking-[0.42em] text-[10px] sm:text-xs font-semibold text-[#8c6e58] mb-6 block">
+            Bespoke Digital Stationery • English & العربية
+          </span>
 
-          <motion.h1 variants={fadeInUp} className="text-7xl md:text-9xl font-serif leading-none mb-8">
+          <h1 className="home-hero-stagger text-6xl sm:text-8xl md:text-9xl font-serif leading-[0.95] mb-8 font-light">
             Tell Your <br />
-            <motion.span
-              initial={{ backgroundPosition: "200% 0" }}
-              animate={{ backgroundPosition: "0% 0" }}
-              transition={{ duration: 2, delay: 0.5 }}
-              className="italic font-light text-[#e4a6a1] bg-gradient-to-r from-[#e4a6a1] via-[#8a4b3b] to-[#e4a6a1] bg-[length:200%_auto] bg-clip-text text-transparent"
+            <span className="italic text-[#b8736a]">Love Story</span>
+          </h1>
+
+          <p className="home-hero-stagger max-w-xl mx-auto text-lg sm:text-xl font-serif italic text-[#6e5647] leading-relaxed mb-10">
+            “Your wedding invitation is the very first whisper of your forever.” Craft a cinematic,
+            bilingual keepsake in seconds — no sign-up required.
+          </p>
+
+          <div className="home-hero-stagger flex flex-col sm:flex-row items-center justify-center gap-4">
+            <Link
+              href="/create"
+              className="group relative inline-flex items-center justify-center bg-[#4a2b23] text-[#faf6f0] px-11 py-4 rounded-full text-sm font-medium tracking-wider uppercase transition-all shadow-xl hover:shadow-2xl hover:-translate-y-1 duration-300"
             >
-              Love Story
-            </motion.span>
-          </motion.h1>
-
-          <motion.p variants={fadeInUp} className="max-w-md mx-auto text-lg md:text-xl font-serif italic text-[#8a6b52] leading-relaxed mb-10">
-            "Your wedding or engagement invitation is the first chapter of your forever." <br />
-            Create yours in an instant, keep it for a lifetime.
-          </motion.p>
-
-          <motion.div variants={fadeInUp}>
-            <Link href="/create" className="group relative inline-block bg-[#8a4b3b] text-white px-12 py-5 rounded-full text-sm font-medium transition-all shadow-xl hover:shadow-[#8a4b3b]/40 hover:-translate-y-1 duration-300 overflow-hidden">
-              <span className="relative z-10">Start Designing — Free</span>
-              <motion.div
-                whileHover={{ x: "100%" }}
-                initial={{ x: "-100%" }}
-                className="absolute inset-0 bg-white/10 skew-x-12 transition-transform duration-500"
-              />
+              Start Designing — Free
             </Link>
-          </motion.div>
-        </motion.div>
+          </div>
+        </div>
 
-        {/* Animated Scroll Indicator */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 2 }}
-          className="absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 opacity-40"
-        >
-          <span className="text-[10px] tracking-widest uppercase font-bold">Scroll</span>
-          <motion.div
-            animate={{ y: [0, 10, 0] }}
-            transition={{ duration: 2, repeat: Infinity }}
-            className="w-px h-12 bg-[#8a4b3b]"
-          />
-        </motion.div>
+        <div className="home-hero-stagger absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 opacity-45">
+          <span className="text-[10px] tracking-[0.3em] uppercase font-semibold">Scroll</span>
+          <div className="w-px h-10 bg-[#4a2b23]" />
+        </div>
       </section>
 
-      {/* --- PREVIEW GALLERY --- */}
-      <section className="py-24 px-6 bg-white/50">
-        <div className="max-w-6xl mx-auto">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
-            <motion.div
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true }}
-              variants={fadeInUp}
-              className="md:mt-12 space-y-8"
-            >
-              <h2 className="text-5xl font-serif italic leading-tight">Every detail, <br/> <span className="text-[#e4a6a1]">crafted</span> with love.</h2>
-              <p className="text-[#8a6b52] text-lg leading-relaxed font-serif">We believe your wedding or engagement invitation should be as unique as your bond. Choose from hand-picked themes designed for the modern couple to perfectly capture your aesthetic.</p>
-            </motion.div>
+      {/* EDITORIAL GALLERY */}
+      <section className="py-24 px-6 bg-white/60">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-12 items-center">
+          <div className="home-scroll-reveal space-y-6">
+            <span className="text-[11px] uppercase tracking-[0.3em] text-[#b89158] font-semibold block">
+              Signature Collection
+            </span>
+            <h2 className="text-4xl sm:text-5xl font-serif italic leading-tight">
+              Every detail, <span className="text-[#b8736a]">crafted</span> with devotion.
+            </h2>
+            <p className="text-[#6e5647] text-base sm:text-lg leading-relaxed font-light">
+              From Champagne Silk and Velvet Wine to seamless Arabic & English typography, every
+              invitation opens with cinema-grade motion and exports as a crisp keepsake card.
+            </p>
+          </div>
 
-            {/* Floating Image 1 */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              whileInView={{ opacity: 1, scale: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.8 }}
-            >
-              <motion.div
-                animate={{ y: [0, -15, 0] }}
-                transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
-                className="relative group overflow-hidden rounded-2xl shadow-2xl aspect-[3/4]"
-              >
-                <img src="https://images.unsplash.com/photo-1511285560929-80b456fea0bc?q=80&w=2069&auto=format&fit=crop" alt="Wedding Detail" className="object-cover w-full h-full group-hover:scale-110 transition-transform duration-1000" />
-                <div className="absolute inset-0 bg-[#7a3e30]/10" />
-              </motion.div>
-            </motion.div>
+          <div className="home-scroll-reveal">
+            <div className="home-float-card-1 relative group overflow-hidden rounded-t-[999px] rounded-b-3xl shadow-2xl aspect-[3/4] border border-[#e8dac3]">
+              <img
+                src="https://images.unsplash.com/photo-1511285560929-80b456fea0bc?q=80&w=2069&auto=format&fit=crop"
+                alt="Wedding Detail"
+                className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-1000"
+              />
+            </div>
+          </div>
 
-            {/* Floating Image 2 */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              whileInView={{ opacity: 1, scale: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.8, delay: 0.2 }}
-              className="md:-mt-12"
-            >
-              <motion.div
-                animate={{ y: [0, 15, 0] }}
-                transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
-                className="relative group overflow-hidden rounded-2xl shadow-2xl aspect-[3/4]"
-              >
-                <img src="https://images.unsplash.com/photo-1519741497674-611481863552?q=80&w=2070&auto=format&fit=crop" alt="Couple" className="object-cover w-full h-full group-hover:scale-110 transition-transform duration-1000" />
-                <div className="absolute inset-0 bg-[#7a3e30]/10" />
-              </motion.div>
-            </motion.div>
+          <div className="home-scroll-reveal md:-mt-10">
+            <div className="home-float-card-2 relative group overflow-hidden rounded-t-[999px] rounded-b-3xl shadow-2xl aspect-[3/4] border border-[#e8dac3]">
+              <img
+                src="https://images.unsplash.com/photo-1519741497674-611481863552?q=80&w=2070&auto=format&fit=crop"
+                alt="Couple"
+                className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-1000"
+              />
+            </div>
           </div>
         </div>
       </section>
 
-      {/* --- THREE SIMPLE STEPS --- */}
-      <section className="py-32 px-6 text-center">
-        <motion.h2
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          className="text-4xl md:text-6xl font-serif mb-20 text-[#5c3a21]"
-        >
-          Your Journey in <span className="italic text-[#e4a6a1]">Three Steps</span>
-        </motion.h2>
+      {/* THREE SIMPLE STEPS */}
+      <section className="py-28 px-6 text-center">
+        <div className="home-scroll-reveal">
+          <h2 className="text-4xl md:text-6xl font-serif mb-16 font-light">
+            Your Journey in <span className="italic text-[#b8736a]">Three Moments</span>
+          </h2>
+        </div>
 
-        <motion.div
-          variants={staggerContainer}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-100px" }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-16 max-w-5xl mx-auto"
-        >
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-12 max-w-5xl mx-auto">
           {[
-            { step: "01", title: "Fill the Details", desc: "Add your names, date, and that special location where it all happens." },
-            { step: "02", title: "Upload Your Portraits", desc: "Share your favorite moments together to greet your guests with a smile." },
-            { step: "03", title: "Share Your Link", desc: "Get an instant, beautiful URL to send to your family and dearest friends." }
+            {
+              step: '01',
+              title: 'Compose Your Details',
+              desc: 'Write in English, Arabic, or both seamlessly — with automatic script-aware luxury typography.',
+            },
+            {
+              step: '02',
+              title: 'Select Theme & Reveal',
+              desc: 'Pair 26 curated palettes with 14 signature 3D opening reveals.',
+            },
+            {
+              step: '03',
+              title: 'Share & Track RSVPs',
+              desc: 'Send your bespoke link and download a high-resolution keepsake card in one tap.',
+            },
           ].map((item, idx) => (
-            <motion.div key={idx} variants={fadeInUp} className="flex flex-col items-center group">
-              <motion.span
-                whileHover={{ scale: 1.1, rotate: 5 }}
-                className="text-7xl font-serif italic text-[#e4a6a1]/20 mb-4 transition-colors group-hover:text-[#e4a6a1]/40"
-              >
-                {item.step}
-              </motion.span>
-              <h3 className="text-xl font-bold mb-3 uppercase tracking-widest">{item.title}</h3>
-              <p className="text-[#8a6b52] leading-relaxed italic text-lg">{item.desc}</p>
-            </motion.div>
+            <div key={idx} className="home-scroll-reveal flex flex-col items-center p-6 rounded-3xl bg-white/50 border border-[#e8dac3]/70">
+              <span className="text-6xl font-serif italic text-[#b89158]/35 mb-4">{item.step}</span>
+              <h3 className="text-lg font-semibold mb-3 uppercase tracking-widest">{item.title}</h3>
+              <p className="text-[#6e5647] leading-relaxed font-light text-base">{item.desc}</p>
+            </div>
           ))}
-        </motion.div>
+        </div>
       </section>
 
-      {/* --- ROMANTIC CTA --- */}
-      <section className="py-40 bg-[#8a4b3b] text-[#fdfbf7] text-center px-6 relative overflow-hidden">
-        {/* Animated stars/particles - Hydration Safe */}
-        <motion.div
-          animate={{ opacity: [0.2, 0.5, 0.2] }}
-          transition={{ duration: 3, repeat: Infinity }}
-          className="absolute inset-0 pointer-events-none"
-        >
-          {stars.map((star, i) => (
-            <div
-              key={i}
-              className="absolute text-white/20 text-2xl"
-              style={{ top: star.top, left: star.left }}
-            >✦</div>
-          ))}
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9, y: 30 }}
-          whileInView={{ opacity: 1, scale: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 1 }}
-          className="max-w-3xl mx-auto relative z-10"
-        >
-          <h2 className="text-6xl md:text-8xl font-serif mb-8 italic leading-tight">Ready to announce your forever?</h2>
-          <p className="text-2xl opacity-80 mb-12 font-serif italic">No accounts, no credit cards, just love.</p>
-          <Link href="/create" className="inline-block bg-[#fdfbf7] text-[#8a4b3b] px-16 py-6 rounded-full text-lg font-bold hover:bg-white transition-all shadow-2xl hover:-translate-y-2 active:scale-95 duration-300">
+      {/* ROMANTIC CTA */}
+      <section className="py-32 bg-[#2b0b14] text-[#fbf4f1] text-center px-6 relative overflow-hidden">
+        <div className="home-scroll-reveal max-w-3xl mx-auto relative z-10">
+          <p className="font-script text-3xl text-[#e3b974] mb-4">Forever Begins Today</p>
+          <h2 className="text-5xl md:text-7xl font-serif mb-6 italic leading-tight font-light">
+            Ready to announce your forever?
+          </h2>
+          <p className="text-lg sm:text-xl opacity-80 mb-10 font-light">
+            No accounts, no subscriptions — just timeless romance.
+          </p>
+          <Link
+            href="/create"
+            className="inline-block bg-[#e3b974] text-[#2b0b14] px-12 py-4 rounded-full text-sm font-bold uppercase tracking-widest hover:bg-[#f0ca8a] transition-all shadow-2xl hover:-translate-y-1 duration-300"
+          >
             Create Free Invitation
           </Link>
-        </motion.div>
+        </div>
       </section>
 
-      {/* --- FOOTER --- */}
-      <footer className="py-16 border-t border-[#eadecc] text-center bg-[#fdfbf7]">
-        <motion.div initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} transition={{ duration: 1 }}>
-          <p className="text-xs uppercase tracking-[0.3em] text-[#8a6b52] font-bold">
-            © {currentYear} ForeverInvites • Handcrafted by MaNo
-          </p>
-          <div className="mt-4 flex justify-center gap-4 text-[#e4a6a1] opacity-50">
-            <span>✦</span><span>✦</span><span>✦</span>
-          </div>
-        </motion.div>
+      {/* FOOTER */}
+      <footer className="py-14 border-t border-[#e8dac3] text-center bg-[#faf6f0]">
+        <p className="text-xs uppercase tracking-[0.3em] text-[#8c6e58] font-semibold">
+          © {currentYear} ForeverInvites • Handcrafted by MaNo
+        </p>
       </footer>
     </main>
   );

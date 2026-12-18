@@ -1,7 +1,12 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ThemeConfig } from '@/app/constants/themes';
+import { getFieldTypography, hasArabic } from '@/app/lib/i18n';
+
+gsap.registerPlugin(ScrollTrigger);
 
 interface Props {
   wedding: any;
@@ -19,107 +24,259 @@ interface Props {
   };
 }
 
-export default function HeroSection({ wedding, theme, timeLeft, brideImg, groomImg, langConfig }: Props) {
+export default function HeroSection({
+  wedding,
+  theme,
+  timeLeft,
+  brideImg,
+  groomImg,
+  langConfig,
+}: Props) {
   const { isAr, dir, fontTitle, fontBody, t } = langConfig;
+  const sectionRef = useRef<HTMLElement>(null);
+  const [displayCounts, setDisplayCounts] = useState({
+    days: timeLeft.days,
+    hours: timeLeft.hours,
+    minutes: timeLeft.minutes,
+  });
+
+  useEffect(() => {
+    setDisplayCounts(timeLeft);
+  }, [timeLeft.days, timeLeft.hours, timeLeft.minutes]);
+
+  useEffect(() => {
+    if (!sectionRef.current) return;
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+      tl.from('.hero-stagger', {
+        opacity: 0,
+        y: 30,
+        duration: 0.9,
+        stagger: 0.12,
+      });
+
+      // Editorial curtain reveal on arched portrait frames + inner zoom-out
+      tl.fromTo(
+        '.hero-portrait-frame',
+        { clipPath: 'inset(100% 0% 0% 0% round 999px 999px 1rem 1rem)', opacity: 0.2 },
+        {
+          clipPath: 'inset(0% 0% 0% 0% round 999px 999px 1rem 1rem)',
+          opacity: 1,
+          duration: 1.25,
+          stagger: 0.18,
+          ease: 'power3.out',
+        },
+        0.25
+      );
+
+      tl.fromTo(
+        '.hero-portrait-img',
+        { scale: 1.18 },
+        { scale: 1, duration: 1.4, stagger: 0.18, ease: 'power3.out' },
+        0.25
+      );
+
+      // Numeric count-up animation on entrance
+      const proxy = { days: 0, hours: 0, minutes: 0 };
+      gsap.to(proxy, {
+        days: timeLeft.days,
+        hours: timeLeft.hours,
+        minutes: timeLeft.minutes,
+        duration: 1.4,
+        delay: 0.45,
+        ease: 'power2.out',
+        onUpdate: () => {
+          setDisplayCounts({
+            days: Math.round(proxy.days),
+            hours: Math.round(proxy.hours),
+            minutes: Math.round(proxy.minutes),
+          });
+        },
+      });
+
+      gsap.to('.hero-float-1', {
+        y: -10,
+        duration: 3.4,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
+
+      gsap.to('.hero-float-2', {
+        y: 10,
+        duration: 3.8,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+        delay: 0.4,
+      });
+
+      // Scroll-linked subtle parallax depth on portraits
+      gsap.to('.hero-parallax-1', {
+        y: -26,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: sectionRef.current,
+          start: 'top top',
+          end: 'bottom top',
+          scrub: 1.2,
+        },
+      });
+
+      gsap.to('.hero-parallax-2', {
+        y: 22,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: sectionRef.current,
+          start: 'top top',
+          end: 'bottom top',
+          scrub: 1.2,
+        },
+      });
+
+      // Scroll indicator pulse & fade-out on scroll
+      gsap.to('.hero-scroll-line', {
+        scaleY: 1.25,
+        opacity: 0.85,
+        duration: 1.4,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
+
+      gsap.to('.hero-scroll-indicator', {
+        opacity: 0,
+        y: -12,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: sectionRef.current,
+          start: 'top top',
+          end: '25% top',
+          scrub: true,
+        },
+      });
+    }, sectionRef);
+
+    return () => ctx.revert();
+  }, []);
+
+  const p1Typo = getFieldTypography(wedding.partner_one, `${theme.fontTitle}`, 'font-amiri font-bold');
+  const p2Typo = getFieldTypography(wedding.partner_two, `${theme.fontTitle}`, 'font-amiri font-bold');
+  const hasAnyArabicNames = hasArabic(`${wedding.partner_one || ''}${wedding.partner_two || ''}`);
 
   return (
-    <section dir={dir} className="min-h-screen flex flex-col items-center justify-center text-center px-4 relative pt-12 sm:pt-20">
-      <motion.p
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 0.8 }}
-        transition={{ duration: 1, delay: 0.5 }}
-        className={`text-xs uppercase tracking-[0.3em] mb-6 ${fontBody}`}
+    <section
+      id="section-hero"
+      ref={sectionRef}
+      dir={dir}
+      className="min-h-screen flex flex-col items-center justify-center text-center px-4 relative pt-16 pb-20 sm:pt-24"
+    >
+      <p
+        className={`hero-stagger text-xs mb-4 opacity-85 ${
+          isAr ? 'font-tajawal arabic-text font-semibold' : `uppercase tracking-[0.28em] ${fontBody}`
+        }`}
+        style={{ color: theme.accentHex }}
       >
         {wedding.type === 'engagement' ? t.typeEngagement : t.typeWedding}
-      </motion.p>
+      </p>
 
-      <motion.h1
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 1 }}
-        className={`text-5xl sm:text-7xl font-black ${fontTitle} tracking-tight uppercase leading-none mb-12`}
+      <h1
+        className={`hero-stagger text-4xl sm:text-6xl md:text-7xl leading-tight mb-10 ${
+          isAr ? 'font-amiri arabic-text font-bold' : `${fontTitle} font-light`
+        }`}
       >
         {wedding.type === 'engagement' ? t.letsGetEngaged : t.letsGetMarried}
-      </motion.h1>
+      </h1>
 
-      <div className="flex justify-center gap-4 sm:gap-12 w-full mt-4 flex-row">
-        {/* Partner One Polaroid */}
-        <motion.div
-          initial={{ opacity: 0, rotate: -10, x: -20 }}
-          animate={{
-            opacity: 1,
-            x: 0,
-            rotate: [-4, -2, -4],
-            y: [0, -8, 0]
-          }}
-          transition={{
-            opacity: { duration: 0.8, delay: 0.2 },
-            x: { duration: 0.8, delay: 0.2 },
-            rotate: { repeat: Infinity, duration: 6, ease: "easeInOut" },
-            y: { repeat: Infinity, duration: 4, ease: "easeInOut" }
-          }}
-          className="flex flex-col items-center"
-        >
-          <p className={`text-2xl sm:text-3xl italic ${fontTitle} mb-3`}>{wedding.partner_one}</p>
-          <div className={`p-2 pb-8 sm:p-3 sm:pb-12 shadow-xl rounded-sm border ${theme.border} ${theme.cardBg} w-36 sm:w-56 aspect-[3/4]`}>
+      {/* Arched Editorial Portrait Frames */}
+      <div className="hero-stagger flex justify-center items-start gap-5 sm:gap-12 w-full mt-2">
+        <div className="hero-parallax-1 hero-float-1 flex flex-col items-center">
+          <p className={`text-xl sm:text-3xl mb-3 bidi-isolate ${p1Typo.className}`}>
+            <bdi dir={p1Typo.dir}>{wedding.partner_one}</bdi>
+          </p>
+          <div
+            className={`hero-portrait-frame p-2 sm:p-2.5 shadow-2xl rounded-t-[999px] rounded-b-2xl border ${theme.border} ${theme.cardBg} w-36 sm:w-56 aspect-[3/4] overflow-hidden`}
+          >
             <img
               src={brideImg}
               alt={wedding.partner_one}
-              className={`w-full h-full object-cover rounded-sm ${!wedding.image_one_url ? 'grayscale contrast-125' : 'grayscale-[20%]'}`}
+              className={`hero-portrait-img w-full h-full object-cover rounded-t-[999px] rounded-b-xl ${
+                !wedding.image_one_url ? 'grayscale-[15%] contrast-105' : ''
+              }`}
             />
           </div>
-        </motion.div>
+        </div>
 
-        {/* Partner Two Polaroid */}
-        <motion.div
-          initial={{ opacity: 0, rotate: 10, x: 20 }}
-          animate={{
-            opacity: 1,
-            x: 0,
-            rotate: [4, 6, 4],
-            y: [0, -10, 0]
-          }}
-          transition={{
-            opacity: { duration: 0.8, delay: 0.4 },
-            x: { duration: 0.8, delay: 0.4 },
-            rotate: { repeat: Infinity, duration: 6, ease: "easeInOut" },
-            y: { repeat: Infinity, duration: 4, ease: "easeInOut", delay: 0.5 }
-          }}
-          className="flex flex-col items-center mt-8 sm:mt-12"
-        >
-          <p className={`text-2xl sm:text-3xl italic ${fontTitle} mb-3`}>{wedding.partner_two}</p>
-          <div className={`p-2 pb-8 sm:p-3 sm:pb-12 shadow-xl rounded-sm border ${theme.border} ${theme.cardBg} w-36 sm:w-56 aspect-[3/4]`}>
+        <div className="hero-parallax-2 hero-float-2 flex flex-col items-center mt-8 sm:mt-14">
+          <p className={`text-xl sm:text-3xl mb-3 bidi-isolate ${p2Typo.className}`}>
+            <bdi dir={p2Typo.dir}>{wedding.partner_two}</bdi>
+          </p>
+          <div
+            className={`hero-portrait-frame p-2 sm:p-2.5 shadow-2xl rounded-t-[999px] rounded-b-2xl border ${theme.border} ${theme.cardBg} w-36 sm:w-56 aspect-[3/4] overflow-hidden`}
+          >
             <img
               src={groomImg}
               alt={wedding.partner_two}
-              className={`w-full h-full object-cover rounded-sm ${!wedding.image_two_url ? 'grayscale contrast-125' : 'grayscale-[20%]'}`}
+              className={`hero-portrait-img w-full h-full object-cover rounded-t-[999px] rounded-b-xl ${
+                !wedding.image_two_url ? 'grayscale-[15%] contrast-105' : ''
+              }`}
             />
           </div>
-        </motion.div>
+        </div>
       </div>
 
-      <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }} className={`mt-16 text-3xl sm:text-4xl ${fontTitle}`}>
-        {wedding.partner_one} <span className={`px-2 ${theme.accent}`}>{isAr ? "و" : "&"}</span> {wedding.partner_two}
-      </motion.p>
+      {/* Couple Monogram Line */}
+      <p className="hero-stagger mt-14 text-3xl sm:text-5xl leading-snug">
+        <bdi dir={p1Typo.dir} className={p1Typo.className}>
+          {wedding.partner_one}
+        </bdi>
+        <span
+          className={`px-3 ${hasAnyArabicNames ? 'font-amiri arabic-text' : 'font-script'}`}
+          style={{ color: theme.accentHex }}
+        >
+          {hasAnyArabicNames ? 'و' : '&'}
+        </span>
+        <bdi dir={p2Typo.dir} className={p2Typo.className}>
+          {wedding.partner_two}
+        </bdi>
+      </p>
 
       {/* Countdown Timer */}
-      <motion.div
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.2 }}
-        className={`flex justify-center gap-6 sm:gap-12 text-center mt-12 border-y py-6 border-opacity-20 max-w-xl mx-auto w-full ${theme.border} flex-row`}
+      <div
+        className={`hero-stagger flex justify-center gap-6 sm:gap-12 text-center mt-10 border-y py-6 max-w-xl mx-auto w-full ${theme.border}`}
       >
         {[
-          { label: t.days, val: timeLeft.days },
-          { label: t.hours, val: timeLeft.hours },
-          { label: t.mins, val: timeLeft.minutes }
+          { label: t.days, val: displayCounts.days },
+          { label: t.hours, val: displayCounts.hours },
+          { label: t.mins, val: displayCounts.minutes },
         ].map((unit, i) => (
           <div key={i} className="flex-1">
-            <p className={`text-3xl sm:text-5xl font-light ${fontTitle}`}>
-              {unit.val}
+            <p className={`text-3xl sm:text-5xl font-light ${theme.fontTitle}`}>{unit.val}</p>
+            <p
+              className={`text-xs opacity-65 mt-2 ${
+                isAr ? 'font-tajawal arabic-text' : `uppercase tracking-widest ${fontBody}`
+              }`}
+            >
+              {unit.label}
             </p>
-            <p className={`text-xs uppercase tracking-widest opacity-60 mt-2 ${fontBody}`}>{unit.label}</p>
           </div>
         ))}
-      </motion.div>
+      </div>
+
+      {/* Animated Scroll Indicator */}
+      <div className="hero-scroll-indicator absolute bottom-5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 opacity-50 pointer-events-none">
+        <span
+          className={`text-[10px] ${
+            isAr ? 'font-tajawal arabic-text' : 'uppercase tracking-[0.28em]'
+          }`}
+        >
+          {isAr ? 'تصفّح للأسفل' : 'Scroll'}
+        </span>
+        <div
+          className="hero-scroll-line w-px h-7 origin-top"
+          style={{ backgroundColor: theme.accentHex }}
+        />
+      </div>
     </section>
   );
 }

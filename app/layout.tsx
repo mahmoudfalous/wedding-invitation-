@@ -1,31 +1,75 @@
-// app/layout.tsx
 import type { Metadata } from "next";
-import { Playfair_Display, Lora } from "next/font/google";
+import {
+  Cormorant_Garamond,
+  Plus_Jakarta_Sans,
+  Great_Vibes,
+  Amiri,
+  Aref_Ruqaa,
+  Tajawal,
+} from "next/font/google";
 import "./globals.css";
 
-const playfair = Playfair_Display({
+const cormorant = Cormorant_Garamond({
   variable: "--font-serif",
+  weight: ["300", "400", "500", "600", "700"],
+  style: ["normal", "italic"],
   subsets: ["latin"],
 });
 
-const lora = Lora({
+const jakarta = Plus_Jakarta_Sans({
   variable: "--font-body",
+  weight: ["300", "400", "500", "600", "700"],
   subsets: ["latin"],
+});
+
+const greatVibes = Great_Vibes({
+  variable: "--font-script",
+  weight: "400",
+  subsets: ["latin"],
+});
+
+const amiri = Amiri({
+  variable: "--font-arabic-serif",
+  weight: ["400", "700"],
+  style: ["normal", "italic"],
+  subsets: ["arabic", "latin"],
+});
+
+const arefRuqaa = Aref_Ruqaa({
+  variable: "--font-arabic-script",
+  weight: ["400", "700"],
+  subsets: ["arabic", "latin"],
+});
+
+const tajawal = Tajawal({
+  variable: "--font-arabic-body",
+  weight: ["300", "400", "500", "700"],
+  subsets: ["arabic", "latin"],
 });
 
 export const metadata: Metadata = {
   title: "ForeverInvites | Romantic Digital Wedding Invitations",
-  description: "Create a beautiful, cinematic digital space for your wedding in seconds. No registration required.",
+  description:
+    "Craft an unforgettable, poetic digital wedding or engagement invitation with luxury bilingual typography and cinematic GSAP motion.",
 };
 
 export default function RootLayout({
-                                     children,
-                                   }: Readonly<{
+  children,
+}: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${playfair.variable} ${lora.variable} h-full antialiased`}>
-    <body className="min-h-full font-body">{children}</body>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${cormorant.variable} ${jakarta.variable} ${greatVibes.variable} ${amiri.variable} ${arefRuqaa.variable} ${tajawal.variable} h-full antialiased`}
+    >
+      <body
+        suppressHydrationWarning
+        className="min-h-full font-body selection:bg-rose-200/40 selection:text-current"
+      >
+        {children}
+      </body>
     </html>
   );
 }

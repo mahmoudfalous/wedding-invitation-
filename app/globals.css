@@ -2,9 +2,105 @@
 @import "tailwindcss";
 @source "../app";
 
-/* If your template uses standard Tailwind v3 syntax instead of v4, it will look like this instead: */
-/* 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-*/
+html {
+  scroll-behavior: smooth;
+}
+
+/* Sleek minimal scrollbar for studio pickers & modals */
+.studio-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 110, 90, 0.35) transparent;
+}
+
+.studio-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: rgba(140, 110, 90, 0.28);
+  border-radius: 9999px;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(140, 110, 90, 0.5);
+}
+
+@theme inline {
+  --font-serif: var(--font-serif), Georgia, serif;
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-script: var(--font-script), cursive;
+  --font-amiri: var(--font-arabic-serif), serif;
+  --font-ruqaa: var(--font-arabic-script), serif;
+  --font-tajawal: var(--font-arabic-body), sans-serif;
+}
+
+.font-body {
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+.font-script {
+  font-family: var(--font-script), cursive;
+}
+
+.font-amiri {
+  font-family: var(--font-arabic-serif), serif;
+  letter-spacing: 0 !important;
+}
+
+.font-ruqaa {
+  font-family: var(--font-arabic-script), serif;
+  letter-spacing: 0 !important;
+}
+
+.font-tajawal,
+.font-cairo {
+  font-family: var(--font-arabic-body), sans-serif;
+  letter-spacing: 0 !important;
+}
+
+/* Prevent Arabic script from ever disconnecting due to positive letter-spacing */
+.arabic-text,
+[dir="rtl"] .font-amiri,
+[dir="rtl"] .font-ruqaa,
+[dir="rtl"] .font-tajawal,
+[dir="rtl"] .font-cairo {
+  letter-spacing: 0 !important;
+  font-style: normal;
+}
+
+.bidi-isolate {
+  unicode-bidi: isolate;
+}
+
+/* Subtle luxury stationery textures */
+.paper-grain {
+  background-image: radial-gradient(rgba(120, 90, 60, 0.04) 1px, transparent 0);
+  background-size: 20px 20px;
+}
+
+.gold-shimmer {
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(212, 175, 55, 0.16) 45%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(212, 175, 55, 0.16) 55%,
+    transparent 80%
+  );
+  background-size: 220% 100%;
+  animation: shimmerSweep 6s ease-in-out infinite;
+}
+
+@keyframes shimmerSweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}

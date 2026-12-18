@@ -3,24 +3,61 @@
 
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion'; // Added Framer Motion
-import { WEDDING_THEMES } from "@/app/constants/themes";
-import { supabase } from "@/app/lib/supabase";
+import gsap from 'gsap';
+import {
+  THEME_CATEGORIES,
+  ThemeCategory,
+  WEDDING_THEMES,
+} from '@/app/constants/themes';
+import { supabase } from '@/app/lib/supabase';
 import { toPng } from 'html-to-image';
 import InvitationCard from '@/app/components/InvitationCard';
 import dynamic from 'next/dynamic';
-import AnimatedInvitation from "@/app/w/[slug]/AnimatedInvitation";
+import AnimatedInvitation from '@/app/w/[slug]/AnimatedInvitation';
+import {
+  CARD_STYLES,
+  CardLanguageMode,
+  CardStyleKey,
+  NameFontStyle,
+  PortraitShape,
+  ROMANTIC_CARD_QUOTES,
+  arabicToLatinSlug,
+} from '@/app/lib/i18n';
 
 const MapPicker = dynamic(() => import('@/app/components/MapPicker'), {
-  ssr: false
+  ssr: false,
 });
 
 const DRESS_CODES = {
   earthTone: ['#9A6B5B', '#C89F88', '#E6D7C3', '#C79A63', '#DCC696', '#685044'],
   metallic: ['#D4AF37', '#C0C0C0', '#CD7F32', '#B76E79', '#E5E4E2', '#8C92AC'],
   pastel: ['#faedcb', '#c9e4de', '#c6def1', '#dbcdf0', '#f2c6de', '#f7d9c4'],
-  jewel: ['#950060', '#24513d', '#671f10', '#401c74', '#4c0043', '#048c8a']
+  jewel: ['#950060', '#24513d', '#671f10', '#401c74', '#4c0043', '#048c8a'],
 };
+
+const ANIMATION_STYLES = [
+  { key: 'envelope', label: 'Silk Envelope', icon: '✉️' },
+  { key: 'glass', label: 'Frosted Glass Veil', icon: '✨' },
+  { key: 'waxSeal', label: 'Royal Wax Seal', icon: '🏷️' },
+  { key: 'ribbon', label: 'Satin Ribbon Bow', icon: '🎀' },
+  { key: 'butterfly', label: 'Gilded Butterflies', icon: '🦋' },
+  { key: 'archway', label: 'Candlelit Archway', icon: '🕯️' },
+  { key: 'prism', label: 'Crystal Prism', icon: '💎' },
+  { key: 'origami', label: 'Origami Fold', icon: '🦢' },
+  { key: 'gate', label: 'Botanical Gates', icon: '🌹' },
+  { key: 'locket', label: 'Heart Locket', icon: '💖' },
+  { key: 'book', label: 'Love Story Book', icon: '📖' },
+  { key: 'curtain', label: 'Velvet Curtains', icon: '🎭' },
+  { key: 'scroll', label: 'Calligraphy Scroll', icon: '📜' },
+  { key: 'rose', label: 'Blooming Rose', icon: '🌸' },
+];
+
+const CARD_LANG_OPTIONS: { key: CardLanguageMode; label: string }[] = [
+  { key: 'auto', label: 'Auto Detect' },
+  { key: 'en', label: 'English' },
+  { key: 'ar', label: 'العربية' },
+  { key: 'mixed', label: 'Bilingual EN + AR' },
+];
 
 export default function CreateWedding() {
   const router = useRouter();
@@ -28,54 +65,33 @@ export default function CreateWedding() {
   const [errorMsg, setErrorMsg] = useState('');
   const [isMapModalOpen, setIsMapModalOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
-
-  const handleDownloadCard = async () => {
-    if (!cardRef.current) return;
-    try {
-      const dataUrl = await toPng(cardRef.current, { quality: 0.95, pixelRatio: 2 });
-      const link = document.createElement('a');
-      link.download = `${formData.brideName || 'wedding'}-${formData.groomName || 'invitation'}-card.png`;
-      link.href = dataUrl;
-      link.click();
-    } catch (err) {
-      console.warn('Initial card download failed, trying fallback:', err);
-      try {
-        const dataUrl = await toPng(cardRef.current, {
-          quality: 0.95,
-          pixelRatio: 2,
-          filter: (node) => {
-            if (node instanceof HTMLImageElement && node.src && node.src.startsWith('http') && !node.src.includes(window.location.host)) {
-              return false;
-            }
-            return true;
-          }
-        });
-        const link = document.createElement('a');
-        link.download = `${formData.brideName || 'wedding'}-${formData.groomName || 'invitation'}-card.png`;
-        link.href = dataUrl;
-        link.click();
-      } catch (fallbackErr) {
-        console.error('Failed to download card:', fallbackErr);
-      }
-    }
-  };
+  const studioRef = useRef<HTMLElement>(null);
 
   const [brideImage, setBrideImage] = useState<File | null>(null);
   const [groomImage, setGroomImage] = useState<File | null>(null);
   const [today, setToday] = useState('');
   const [previewStyle, setPreviewStyle] = useState<string | null>(null);
+  const [cardLang, setCardLang] = useState<CardLanguageMode>('auto');
+  const [themeCategory, setThemeCategory] = useState<'all' | ThemeCategory>('all');
+  const [eventTime, setEventTime] = useState('20:00');
+  const [customQuote, setCustomQuote] = useState('');
+  const [showOrnaments, setShowOrnaments] = useState(true);
+  const [portraitShape, setPortraitShape] = useState<PortraitShape>('circle');
+  const [nameStyle, setNameStyle] = useState<NameFontStyle>('classic');
+
   const DEFAULT_FORM_DATA = {
     brideName: '',
     groomName: '',
     date: '',
     location: '',
     locationUrl: '',
-    theme: 'minimal',
+    theme: 'champagne',
+    cardStyle: 'arch' as CardStyleKey,
     type: 'wedding',
     message: '',
     dressCodePalette: 'earthTone',
     dressCodeColors: DRESS_CODES.earthTone,
-    animationStyle: 'gate',
+    animationStyle: 'envelope',
   };
 
   const [formData, setFormData] = useState(DEFAULT_FORM_DATA);
@@ -83,27 +99,44 @@ export default function CreateWedding() {
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const [existingImages, setExistingImages] = useState({ bride: '', groom: '' });
 
-  const bridePreviewUrl = useMemo(() => {
-    if (brideImage) return URL.createObjectURL(brideImage);
-    return existingImages.bride || null;
-  }, [brideImage, existingImages.bride]);
+  useEffect(() => {
+    if (!studioRef.current) return;
+    const ctx = gsap.context(() => {
+      gsap.from('.studio-stagger', {
+        opacity: 0,
+        y: 20,
+        duration: 0.75,
+        stagger: 0.07,
+        ease: 'power3.out',
+      });
+    }, studioRef);
+    return () => ctx.revert();
+  }, []);
 
-  const groomPreviewUrl = useMemo(() => {
-    if (groomImage) return URL.createObjectURL(groomImage);
-    return existingImages.groom || null;
-  }, [groomImage, existingImages.groom]);
+  const brideObjectUrl = useMemo(() => (brideImage ? URL.createObjectURL(brideImage) : null), [brideImage]);
+  const groomObjectUrl = useMemo(() => (groomImage ? URL.createObjectURL(groomImage) : null), [groomImage]);
 
-  const brideCardImageUrl = useMemo(() => {
-    if (brideImage) return URL.createObjectURL(brideImage);
-    if (existingImages.bride) return `/api/download?url=${encodeURIComponent(existingImages.bride)}`;
-    return null;
-  }, [brideImage, existingImages.bride]);
+  useEffect(() => {
+    return () => {
+      if (brideObjectUrl) URL.revokeObjectURL(brideObjectUrl);
+    };
+  }, [brideObjectUrl]);
 
-  const groomCardImageUrl = useMemo(() => {
-    if (groomImage) return URL.createObjectURL(groomImage);
-    if (existingImages.groom) return `/api/download?url=${encodeURIComponent(existingImages.groom)}`;
-    return null;
-  }, [groomImage, existingImages.groom]);
+  useEffect(() => {
+    return () => {
+      if (groomObjectUrl) URL.revokeObjectURL(groomObjectUrl);
+    };
+  }, [groomObjectUrl]);
+
+  const bridePreviewUrl = brideObjectUrl || existingImages.bride || null;
+  const groomPreviewUrl = groomObjectUrl || existingImages.groom || null;
+
+  const brideCardImageUrl =
+    brideObjectUrl ||
+    (existingImages.bride ? `/api/download?url=${encodeURIComponent(existingImages.bride)}` : null);
+  const groomCardImageUrl =
+    groomObjectUrl ||
+    (existingImages.groom ? `/api/download?url=${encodeURIComponent(existingImages.groom)}` : null);
 
   useEffect(() => {
     const currentDate = new Date().toISOString().split('T')[0];
@@ -125,9 +158,55 @@ export default function CreateWedding() {
         setSavedInvitations(data);
       }
     };
-    
+
     fetchSavedInvitations();
   }, []);
+
+  const handleDownloadCard = async () => {
+    if (!cardRef.current) return;
+    const safeFilename = `${arabicToLatinSlug(
+      formData.brideName || 'wedding',
+      formData.groomName || 'invitation',
+      formData.date,
+      ''
+    )}-card.png`;
+
+    try {
+      if (typeof document !== 'undefined' && document.fonts?.ready) {
+        await document.fonts.ready;
+      }
+      const dataUrl = await toPng(cardRef.current, { quality: 0.95, pixelRatio: 2 });
+      const link = document.createElement('a');
+      link.download = safeFilename;
+      link.href = dataUrl;
+      link.click();
+    } catch (err) {
+      console.warn('Initial card download failed, trying fallback:', err);
+      try {
+        const dataUrl = await toPng(cardRef.current, {
+          quality: 0.95,
+          pixelRatio: 2,
+          filter: (node) => {
+            if (
+              node instanceof HTMLImageElement &&
+              node.src &&
+              node.src.startsWith('http') &&
+              !node.src.includes(window.location.host)
+            ) {
+              return false;
+            }
+            return true;
+          },
+        });
+        const link = document.createElement('a');
+        link.download = safeFilename;
+        link.href = dataUrl;
+        link.click();
+      } catch (fallbackErr) {
+        console.error('Failed to download card:', fallbackErr);
+      }
+    }
+  };
 
   const loadInvitation = async (slug: string) => {
     setLoading(true);
@@ -139,8 +218,9 @@ export default function CreateWedding() {
 
     if (!error && data) {
       setEditingSlug(slug);
-      
-      const [theme = 'minimal', animationStyle = 'gate'] = (data.theme || '').split(':');
+      const [theme = 'champagne', animationStyle = 'envelope', cardStyle = 'arch'] = (
+        data.theme || ''
+      ).split(':');
 
       setFormData({
         brideName: data.partner_one,
@@ -148,8 +228,9 @@ export default function CreateWedding() {
         date: data.wedding_date,
         location: data.location,
         locationUrl: data.location_url || '',
-        theme,
+        theme: WEDDING_THEMES[theme] ? theme : 'champagne',
         animationStyle,
+        cardStyle: (CARD_STYLES.some((s) => s.key === cardStyle) ? cardStyle : 'arch') as CardStyleKey,
         type: data.type || 'wedding',
         message: data.message || '',
         dressCodePalette: 'custom',
@@ -158,7 +239,7 @@ export default function CreateWedding() {
 
       setExistingImages({
         bride: data.image_one_url || '',
-        groom: data.image_two_url || ''
+        groom: data.image_two_url || '',
       });
       setBrideImage(null);
       setGroomImage(null);
@@ -169,25 +250,18 @@ export default function CreateWedding() {
     setLoading(false);
   };
 
-  const generateSlug = (bride: string, groom: string, date: string, location: string) => {
-    const datePart = date ? date.split('-').reverse().join('-') : '';
-    const locPart = location.split(',')[0].toLowerCase().trim();
-    const rawSlug = `${bride.toLowerCase().trim()}-${groom.toLowerCase().trim()}-${datePart}-${locPart}`;
-    return rawSlug.replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
-  };
-
   const uploadImage = async (file: File): Promise<string | null> => {
     if (file.size > 5 * 1024 * 1024) {
       alert(`Image ${file.name} is larger than 5 MB.`);
       return null;
     }
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      
+      const body = new FormData();
+      body.append('file', file);
+
       const response = await fetch('/api/upload', {
         method: 'POST',
-        body: formData,
+        body,
       });
 
       if (!response.ok) {
@@ -217,7 +291,7 @@ export default function CreateWedding() {
     try {
       let brideImageUrl = editingSlug ? existingImages.bride : null;
       let groomImageUrl = editingSlug ? existingImages.groom : null;
-      
+
       if (brideImage) {
         const url = await uploadImage(brideImage);
         if (url) brideImageUrl = url;
@@ -227,27 +301,34 @@ export default function CreateWedding() {
         if (url) groomImageUrl = url;
       }
 
-      // Generate & upload card image to Cloudflare R2
       let cardImageUrl: string | null = null;
       if (cardRef.current) {
         try {
+          if (typeof document !== 'undefined' && document.fonts?.ready) {
+            await document.fonts.ready;
+          }
           const dataUrl = await toPng(cardRef.current, { quality: 0.9, pixelRatio: 2, cacheBust: true });
           const res = await fetch(dataUrl);
           const blob = await res.blob();
           const cardFile = new File([blob], `card-${Date.now()}.png`, { type: 'image/png' });
           cardImageUrl = await uploadImage(cardFile);
         } catch (err) {
-          console.warn('Primary card toPng failed, trying fallback without cross-origin images:', err);
+          console.warn('Primary card toPng failed, trying fallback:', err);
           try {
             const dataUrl = await toPng(cardRef.current, {
               quality: 0.9,
               pixelRatio: 2,
               filter: (node) => {
-                if (node instanceof HTMLImageElement && node.src && node.src.startsWith('http') && !node.src.includes(window.location.host)) {
+                if (
+                  node instanceof HTMLImageElement &&
+                  node.src &&
+                  node.src.startsWith('http') &&
+                  !node.src.includes(window.location.host)
+                ) {
                   return false;
                 }
                 return true;
-              }
+              },
             });
             const res = await fetch(dataUrl);
             const blob = await res.blob();
@@ -259,6 +340,8 @@ export default function CreateWedding() {
         }
       }
 
+      const serializedTheme = `${formData.theme}:${formData.animationStyle}:${formData.cardStyle}`;
+
       if (editingSlug) {
         const token = localStorage.getItem(`wedding_edit_${editingSlug}`);
         const { error } = await supabase
@@ -269,7 +352,7 @@ export default function CreateWedding() {
             wedding_date: formData.date,
             location: formData.location,
             location_url: formData.locationUrl || null,
-            theme: `${formData.theme}:${formData.animationStyle}`,
+            theme: serializedTheme,
             image_one_url: brideImageUrl,
             image_two_url: groomImageUrl,
             card_image_url: cardImageUrl,
@@ -283,17 +366,22 @@ export default function CreateWedding() {
         if (error) throw error;
         router.push(`/w/${editingSlug}`);
       } else {
-        const slug = generateSlug(formData.brideName, formData.groomName, formData.date, formData.location);
+        const slug = arabicToLatinSlug(
+          formData.brideName,
+          formData.groomName,
+          formData.date,
+          formData.location
+        );
         const { data, error } = await supabase
           .from('weddings')
           .insert({
-            slug: slug,
+            slug,
             partner_one: formData.brideName,
             partner_two: formData.groomName,
             wedding_date: formData.date,
             location: formData.location,
             location_url: formData.locationUrl || null,
-            theme: `${formData.theme}:${formData.animationStyle}`,
+            theme: serializedTheme,
             image_one_url: brideImageUrl,
             image_two_url: groomImageUrl,
             card_image_url: cardImageUrl,
@@ -320,569 +408,752 @@ export default function CreateWedding() {
     }
   };
 
-  const containerVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { duration: 0.6, staggerChildren: 0.15 }
-    }
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, x: -10 },
-    visible: { opacity: 1, x: 0 }
-  };
-
-  const activeTheme = WEDDING_THEMES[formData.theme] || WEDDING_THEMES.minimal;
+  const activeTheme = WEDDING_THEMES[formData.theme] || WEDDING_THEMES.champagne;
+  const filteredThemes = Object.entries(WEDDING_THEMES).filter(
+    ([, t]) => themeCategory === 'all' || t.category === themeCategory
+  );
 
   return (
-    <main className={`min-h-screen ${activeTheme.bg} ${activeTheme.text} flex flex-col items-center justify-center p-4 md:p-8 relative transition-colors duration-700`}>
+    <main
+      ref={studioRef}
+      style={{ backgroundImage: activeTheme.gradientCss }}
+      className={`min-h-screen ${activeTheme.bg} ${activeTheme.text} py-8 px-4 sm:px-8 relative transition-colors duration-700`}
+    >
+      <div className="max-w-6xl mx-auto">
+        <div className="studio-stagger flex items-center justify-between mb-8">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="group flex items-center gap-2 opacity-75 hover:opacity-100 transition-opacity font-medium text-sm cursor-pointer"
+          >
+            <svg className="w-4 h-4 transition-transform group-hover:-translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Back
+          </button>
 
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <motion.div animate={{ opacity: [0.2, 0.5, 0.2], scale: [1, 1.1, 1] }} transition={{ duration: 4, repeat: Infinity }} className="absolute top-10 left-10 text-pink-200 text-6xl">✦</motion.div>
-        <motion.div animate={{ opacity: [0.1, 0.4, 0.1], scale: [1, 1.2, 1] }} transition={{ duration: 6, repeat: Infinity, delay: 1 }} className="absolute bottom-20 right-10 text-pink-200 text-8xl">✦</motion.div>
-      </div>
+          <span className="text-[11px] uppercase tracking-[0.3em] opacity-60 font-semibold">
+            Invitation Studio
+          </span>
+        </div>
 
-      <motion.div
-        initial="hidden"
-        animate="visible"
-        variants={containerVariants}
-        className="w-full max-w-2xl z-10"
-      >
-        <button
-          onClick={() => router.back()}
-          className="group flex items-center gap-2 text-[#8a6b52] hover:text-[#8a4b3b] transition-colors font-medium text-sm mb-6"
-        >
-          <motion.span whileHover={{ x: -4 }}>
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
-          </motion.span>
-          Go Back
-        </button>
-
-        <div className={`${activeTheme.cardBg} backdrop-blur-lg p-8 md:p-12 rounded-[2.5rem] shadow-2xl border ${activeTheme.border} transition-colors duration-700`}>
-          {savedInvitations.length > 0 && !editingSlug && (
-            <motion.div variants={itemVariants} className="mb-8">
-              <h3 className="font-serif text-xl italic text-[#8a4b3b] mb-4 text-center">Your Invitations</h3>
-              <div className="grid gap-3">
-                {savedInvitations.map((inv) => (
-                  <div key={inv.slug} className="bg-white/60 backdrop-blur-sm p-4 rounded-2xl border border-[#f0e4dc] flex items-center justify-between hover:border-[#e4a6a1] transition-colors">
-                    <div>
-                      <h4 className="font-medium text-[#5c3a21]">{inv.partner_one} & {inv.partner_two}</h4>
-                      <p className="text-xs text-[#8a6b52] uppercase tracking-wider">{new Date(inv.wedding_date).toLocaleDateString()} • {inv.type}</p>
-                    </div>
-                    <div className="flex gap-2">
-                      <button onClick={() => router.push(`/w/${inv.slug}`)} className="text-xs px-3 py-1.5 rounded-full border border-[#8a4b3b] text-[#8a4b3b] hover:bg-[#8a4b3b] hover:text-white transition-colors">View</button>
-                      <button onClick={() => loadInvitation(inv.slug)} className="text-xs px-3 py-1.5 rounded-full bg-[#8a4b3b] text-white hover:bg-[#6e3b2e] transition-colors">Edit</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="h-px bg-gradient-to-r from-transparent via-[#eadecc] to-transparent my-8"></div>
-            </motion.div>
-          )}
-
-          <div className="text-center mb-10">
-            {editingSlug && (
-              <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-sm flex justify-between items-center text-left">
-                <span>Currently editing: <strong>{formData.brideName} & {formData.groomName}</strong></span>
-                <button 
-                  type="button" 
-                  onClick={() => {
-                    setEditingSlug(null);
-                    setFormData(DEFAULT_FORM_DATA);
-                    setExistingImages({ bride: '', groom: '' });
-                    setBrideImage(null);
-                    setGroomImage(null);
-                  }}
-                  className="text-amber-600 hover:text-amber-900 underline font-medium whitespace-nowrap ml-4"
-                >
-                  Cancel Edit
-                </button>
-              </div>
-            )}
-            <motion.p variants={itemVariants} className="uppercase tracking-[0.3em] text-[#e4a6a1] text-[10px] font-bold mb-3">Your Journey Starts Here</motion.p>
-            <motion.h1 variants={itemVariants} className="text-4xl md:text-5xl font-serif font-medium text-[#5c3a21] mb-2 italic">
-              {editingSlug ? 'Update Your Story' : 'Design Your Story'}
-            </motion.h1>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-10">
-
-            {errorMsg && (
-              <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 text-sm text-center font-medium">
-                {errorMsg}
-              </motion.div>
-            )}
-
-            <motion.div variants={itemVariants} className="space-y-6">
-              <div className="flex items-center gap-3">
-                <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#eadecc]"></span>
-                <h3 className="font-serif text-lg italic text-[#8a4b3b]">The Celebration</h3>
-                <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#eadecc]"></span>
-              </div>
-              <div className="flex justify-center gap-4">
-                <button
-                  type="button"
-                  onClick={() => setFormData({ ...formData, type: 'wedding' })}
-                  className={`px-8 py-3 rounded-full border transition-all text-sm tracking-widest uppercase font-bold ${formData.type === 'wedding' ? 'bg-[#8a4b3b] text-white border-[#8a4b3b]' : 'border-[#eadecc] text-[#8a6b52] hover:border-[#8a4b3b]'}`}
-                >
-                  Wedding
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFormData({ ...formData, type: 'engagement' })}
-                  className={`px-8 py-3 rounded-full border transition-all text-sm tracking-widest uppercase font-bold ${formData.type === 'engagement' ? 'bg-[#8a4b3b] text-white border-[#8a4b3b]' : 'border-[#eadecc] text-[#8a6b52] hover:border-[#8a4b3b]'}`}
-                >
-                  Engagement
-                </button>
-              </div>
-            </motion.div>
-
-            <motion.div variants={itemVariants} className="space-y-6">
-              <div className="flex items-center gap-3">
-                <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#eadecc]"></span>
-                <h3 className="font-serif text-lg italic text-[#8a4b3b]">The Happy Couple</h3>
-                <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#eadecc]"></span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase tracking-widest font-bold text-[#8a6b52] ml-1">Bride's Name</label>
-                  <input
-                    required
-                    type="text"
-                    value={formData.brideName}
-                    placeholder="e.g. Nermeen"
-                    className="w-full border-b-2 border-[#f0e4dc] focus:border-[#e4a6a1] bg-transparent p-3 outline-none transition-all placeholder:text-stone-300 font-serif text-lg"
-                    onChange={(e) => setFormData({ ...formData, brideName: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase tracking-widest font-bold text-[#8a6b52] ml-1">Groom's Name</label>
-                  <input
-                    required
-                    type="text"
-                    value={formData.groomName}
-                    placeholder="e.g. Youssef"
-                    className="w-full border-b-2 border-[#f0e4dc] focus:border-[#e4a6a1] bg-transparent p-3 outline-none transition-all placeholder:text-stone-300 font-serif text-lg"
-                    onChange={(e) => setFormData({ ...formData, groomName: e.target.value })}
-                  />
-                </div>
-              </div>
-            </motion.div>
-
-            <motion.div variants={itemVariants} className="space-y-6">
-              <div className="flex items-center gap-3">
-                <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#eadecc]"></span>
-                <h3 className="font-serif text-lg italic text-[#8a4b3b]">The Special Day & Location</h3>
-                <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#eadecc]"></span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-1 relative">
-                  <label className="text-[10px] uppercase tracking-widest font-bold text-[#8a6b52] ml-1">Date</label>
-                  <input
-                    required
-                    type="date"
-                    min={today}
-                    value={formData.date}
-                    className="w-full border-b-2 border-[#f0e4dc] focus:border-[#e4a6a1] bg-transparent p-3 outline-none transition-all cursor-pointer"
-                    onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase tracking-widest font-bold text-[#8a6b52] ml-1">Location Name</label>
-                  <input
-                    required
-                    type="text"
-                    value={formData.location}
-                    placeholder="The White Garden, Cairo"
-                    className="w-full border-b-2 border-[#f0e4dc] focus:border-[#e4a6a1] bg-transparent p-3 outline-none transition-all placeholder:text-stone-300"
-                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2 pt-2">
-                <label className="text-[10px] uppercase tracking-widest font-bold text-[#8a6b52] ml-1">Location Map Link (Optional)</label>
-                <div className="flex flex-col gap-3">
-                  <input
-                    type="url"
-                    placeholder="Paste Google Maps link here..."
-                    className="w-full border-b-2 border-[#f0e4dc] focus:border-[#e4a6a1] bg-transparent p-3 outline-none transition-all placeholder:text-stone-300 text-sm"
-                    value={formData.locationUrl}
-                    onChange={(e) => setFormData({ ...formData, locationUrl: e.target.value })}
-                  />
-                  <div className="flex items-center gap-4">
-                    <div className="h-px flex-1 bg-stone-200"></div>
-                    <span className="text-[10px] text-stone-400 font-bold uppercase tracking-widest">OR</span>
-                    <div className="h-px flex-1 bg-stone-200"></div>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={() => setIsMapModalOpen(true)}
-                      className="flex-1 py-3 px-4 rounded-xl border-2 border-dashed border-[#e4a6a1] text-[#8a4b3b] hover:bg-[#fcf9f6] transition-colors flex items-center justify-center gap-2 font-medium"
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* LEFT COLUMN: STUDIO FORM */}
+          <div
+            className={`lg:col-span-7 ${activeTheme.cardBg} backdrop-blur-lg p-6 sm:p-10 rounded-[2rem] shadow-2xl border ${activeTheme.border} transition-colors duration-700`}
+          >
+            {savedInvitations.length > 0 && !editingSlug && (
+              <div className="studio-stagger mb-8">
+                <h3 className={`font-serif text-xl italic mb-3 ${activeTheme.accent}`}>Your Invitations</h3>
+                <div className="grid gap-2.5">
+                  {savedInvitations.map((inv) => (
+                    <div
+                      key={inv.slug}
+                      className={`p-4 rounded-2xl border ${activeTheme.border} flex items-center justify-between`}
                     >
-                      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                      Open Map to Pin Location
-                    </button>
-                    {formData.locationUrl && formData.locationUrl.includes('query=') && (
-                      <button
-                        type="button"
-                        onClick={() => setFormData({ ...formData, locationUrl: '' })}
-                        className="p-3 rounded-xl border border-rose-200 text-rose-500 hover:bg-rose-50 transition-colors"
-                        title="Remove Pin"
-                      >
-                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                      </button>
-                    )}
-                  </div>
+                      <div>
+                        <h4 className="font-medium text-sm" dir="auto">
+                          {inv.partner_one} & {inv.partner_two}
+                        </h4>
+                        <p className="text-xs opacity-60 uppercase tracking-wider mt-0.5">
+                          {new Date(inv.wedding_date).toLocaleDateString()} • {inv.type}
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => router.push(`/w/${inv.slug}`)}
+                          className={`text-xs px-3 py-1.5 rounded-full border ${activeTheme.border} hover:opacity-75 cursor-pointer`}
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => loadInvitation(inv.slug)}
+                          className={`text-xs px-3 py-1.5 rounded-full cursor-pointer ${activeTheme.buttonBg} ${activeTheme.buttonText}`}
+                        >
+                          Edit
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
+                <div className="h-px my-7 opacity-30" style={{ backgroundColor: activeTheme.accentHex }} />
               </div>
-            </motion.div>
+            )}
 
-            <motion.div variants={itemVariants} className="space-y-6">
-              <div className="flex items-center gap-3">
-                <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#eadecc]"></span>
-                <h3 className="font-serif text-lg italic text-[#8a4b3b]">A Personal Note</h3>
-                <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#eadecc]"></span>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[10px] uppercase tracking-widest font-bold text-[#8a6b52] ml-1">Special Message (Optional)</label>
-                <textarea
-                  rows={3}
-                  value={formData.message}
-                  placeholder="e.g. We can't wait to celebrate with you!"
-                  className="w-full border-b-2 border-[#f0e4dc] focus:border-[#e4a6a1] bg-transparent p-3 outline-none transition-all placeholder:text-stone-300 font-serif text-lg resize-none"
-                  onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                ></textarea>
-              </div>
-            </motion.div>
-
-            <motion.div variants={itemVariants} className="space-y-6">
-              <div className="flex items-center gap-3 text-[#8a4b3b]">
-                <h3 className="font-serif text-lg italic">Choose Your Aesthetic</h3>
-                <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#eadecc]"></span>
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                {Object.entries(WEDDING_THEMES).map(([themeKey, themeStyles]) => (
-                  <motion.button
-                    key={themeKey}
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+            <div className="studio-stagger text-center mb-8">
+              {editingSlug && (
+                <div className="mb-5 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-sm flex justify-between items-center text-left">
+                  <span>
+                    Editing: <strong>{formData.brideName} & {formData.groomName}</strong>
+                  </span>
+                  <button
                     type="button"
-                    onClick={() => setFormData({ ...formData, theme: themeKey })}
-                    className={`relative h-20 rounded-2xl border-2 transition-all overflow-hidden flex items-center justify-center ${
-                      formData.theme === themeKey ? 'border-[#8a4b3b] shadow-lg shadow-pink-100' : 'border-[#f0e4dc]'
-                    }`}
+                    onClick={() => {
+                      setEditingSlug(null);
+                      setFormData(DEFAULT_FORM_DATA);
+                      setExistingImages({ bride: '', groom: '' });
+                      setBrideImage(null);
+                      setGroomImage(null);
+                    }}
+                    className="underline font-medium ml-4 cursor-pointer"
                   >
-                    <div className={`absolute inset-0 ${themeStyles.bg} opacity-50`}></div>
-                    <span className={`relative z-10 text-[10px] font-bold uppercase tracking-widest ${themeStyles.text}`}>
-                      {themeKey}
-                    </span>
-                  </motion.button>
-                ))}
-              </div>
-            </motion.div>
-
-            {/* Invitation Card Live Preview & Download */}
-            <div className="bg-white/80 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-[#f0e4dc] shadow-sm space-y-6">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#f0e4dc] pb-4">
-                <div>
-                  <h3 className="font-serif text-lg italic text-[#8a4b3b]">Theme Invitation Card</h3>
-                  <p className="text-xs text-[#8a6b52] mt-0.5">
-                    This card updates live with your selected theme, names, photos, date, and location.
-                  </p>
+                    Cancel
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleDownloadCard}
-                  className="px-5 py-2.5 bg-[#8a4b3b] hover:bg-[#6e392b] text-white text-xs font-semibold uppercase tracking-wider rounded-xl shadow transition-all flex items-center gap-2 self-stretch sm:self-auto justify-center cursor-pointer"
-                >
-                  <span>📥 Download Card</span>
-                </button>
-              </div>
-
-              <div className="py-4 bg-[#faf6f2] rounded-2xl p-4 sm:p-6 border border-[#f0e4dc] overflow-hidden w-full max-w-full flex justify-center">
-                <InvitationCard
-                  ref={cardRef}
-                  partnerOne={formData.brideName || 'Bride'}
-                  partnerTwo={formData.groomName || 'Groom'}
-                  weddingDate={formData.date}
-                  location={formData.location || 'Venue / Location'}
-                  type={formData.type}
-                  imageOneUrl={brideCardImageUrl}
-                  imageTwoUrl={groomCardImageUrl}
-                  themeKey={formData.theme}
-                  lang={/[\u0600-\u06FF]/.test(`${formData.brideName} ${formData.groomName} ${formData.location}`) ? 'ar' : 'en'}
-                />
-              </div>
+              )}
+              <p className="uppercase tracking-[0.3em] text-[10px] font-bold mb-2 opacity-75" style={{ color: activeTheme.accentHex }}>
+                Couture Stationery
+              </p>
+              <h1 className="text-3xl sm:text-5xl font-serif font-light italic">
+                {editingSlug ? 'Refine Your Story' : 'Craft Your Story'}
+              </h1>
             </div>
 
-            <motion.div variants={itemVariants} className="space-y-6">
-              <div className="flex items-center gap-3 text-[#8a4b3b]">
-                <h3 className="font-serif text-lg italic">Choose Invitation Animation</h3>
-                <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#eadecc]"></span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                {[
-                  { key: 'envelope', label: 'Classic Envelope', icon: '✉️' },
-                  { key: 'locket', label: 'Heart Locket', icon: '💖' },
-                  { key: 'gate', label: 'Garden Gates', icon: '🌹' },
-                  { key: 'book', label: 'Storybook Clasp', icon: '📖' },
-                  { key: 'curtain', label: 'Velvet Curtains', icon: '🎭' },
-                  { key: 'scroll', label: 'Vintage Scroll', icon: '📜' },
-                  { key: 'rose', label: 'Blooming Rose', icon: '🌸' },
-                  { key: 'waxSeal', label: 'Wax Seal Letter', icon: '🏷️' },
-                  { key: 'ribbon', label: 'Silk Ribbon Bow', icon: '🎀' },
-                ].map((anim) => (
-                  <motion.button
-                    key={anim.key}
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    type="button"
-                    onClick={() => setFormData({ ...formData, animationStyle: anim.key })}
-                    className={`relative p-4 pb-3 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-2 bg-white ${
-                      formData.animationStyle === anim.key ? 'border-[#8a4b3b] shadow-lg shadow-pink-100 bg-[#fffcfb]' : 'border-[#f0e4dc] bg-white/50 hover:bg-white'
-                    }`}
-                  >
-                    <span className="text-2xl">{anim.icon}</span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8a6b52] text-center">
-                      {anim.label}
-                    </span>
-                    <span 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPreviewStyle(anim.key);
-                      }}
-                      className="text-[8px] font-bold tracking-widest text-pink-600 hover:text-pink-700 bg-pink-50 hover:bg-pink-100 border border-pink-200 px-2.5 py-0.5 rounded-full mt-1.5 transition-all flex items-center gap-0.5 cursor-pointer uppercase select-none"
-                    >
-                      👁️ Preview
-                    </span>
-                  </motion.button>
-                ))}
-              </div>
-            </motion.div>
+            <form onSubmit={handleSubmit} className="space-y-9">
+              {errorMsg && (
+                <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-sm text-center font-medium">
+                  {errorMsg}
+                </div>
+              )}
 
-            {/* Section 3.5: Dress Code */}
-            <motion.div variants={itemVariants} className="space-y-6">
-              <div className="flex items-center gap-3 text-[#8a4b3b]">
-                <h3 className="font-serif text-lg italic">Choose Your Dress Code</h3>
-                <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#eadecc]"></span>
+              {/* Celebration Type */}
+              <div className="studio-stagger space-y-4">
+                <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>The Celebration</h3>
+                <div className="grid grid-cols-2 gap-3">
+                  {['wedding', 'engagement'].map((celebrationType) => (
+                    <button
+                      key={celebrationType}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, type: celebrationType })}
+                      className={`py-3 rounded-full border transition-all text-xs tracking-widest uppercase font-bold cursor-pointer ${
+                        formData.type === celebrationType
+                          ? `${activeTheme.buttonBg} ${activeTheme.buttonText} border-transparent shadow-lg`
+                          : `${activeTheme.border} opacity-75 hover:opacity-100`
+                      }`}
+                    >
+                      {celebrationType}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                {Object.entries(DRESS_CODES).map(([key, colors]) => (
-                  <motion.button
-                    key={key}
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    type="button"
-                    onClick={() => setFormData({ ...formData, dressCodePalette: key, dressCodeColors: colors })}
-                    className={`relative p-4 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-3 ${
-                      formData.dressCodePalette === key ? 'border-[#8a4b3b] shadow-lg shadow-pink-100 bg-white' : 'border-[#f0e4dc] bg-white/50 hover:bg-white'
-                    }`}
-                  >
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#8a6b52]">
-                      {key.replace(/([A-Z])/g, ' $1').trim()}
-                    </span>
-                    <div className="flex gap-1">
-                      {colors.map((c, i) => (
-                        <div key={i} className="w-4 h-4 sm:w-5 sm:h-5 rounded-full shadow-sm" style={{ backgroundColor: c }}></div>
+
+              {/* Couple Names */}
+              <div className="studio-stagger space-y-4">
+                <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>The Happy Couple</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase tracking-widest font-bold opacity-65">
+                      Bride / Partner One
+                    </label>
+                    <input
+                      required
+                      dir="auto"
+                      type="text"
+                      value={formData.brideName}
+                      placeholder="e.g. Layla or ليلى"
+                      className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all font-serif text-lg`}
+                      onChange={(e) => setFormData({ ...formData, brideName: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase tracking-widest font-bold opacity-65">
+                      Groom / Partner Two
+                    </label>
+                    <input
+                      required
+                      dir="auto"
+                      type="text"
+                      value={formData.groomName}
+                      placeholder="e.g. Omar or عمر"
+                      className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all font-serif text-lg`}
+                      onChange={(e) => setFormData({ ...formData, groomName: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Date, Time & Location */}
+              <div className="studio-stagger space-y-4">
+                <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>Date, Time & Venue</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase tracking-widest font-bold opacity-65">Date</label>
+                    <input
+                      required
+                      type="date"
+                      min={today}
+                      value={formData.date}
+                      className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all cursor-pointer`}
+                      onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase tracking-widest font-bold opacity-65">Time</label>
+                    <input
+                      type="time"
+                      value={eventTime}
+                      className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all cursor-pointer`}
+                      onChange={(e) => setEventTime(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase tracking-widest font-bold opacity-65">Location Name</label>
+                    <input
+                      required
+                      dir="auto"
+                      type="text"
+                      value={formData.location}
+                      placeholder="Cairo / قصر النيل"
+                      className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all`}
+                      onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <label className="text-[10px] uppercase tracking-widest font-bold opacity-65">
+                    Location Map Link (Optional)
+                  </label>
+                  <div className="flex flex-col gap-3">
+                    <input
+                      type="url"
+                      placeholder="Paste Google Maps link here..."
+                      className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all text-sm`}
+                      value={formData.locationUrl}
+                      onChange={(e) => setFormData({ ...formData, locationUrl: e.target.value })}
+                    />
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setIsMapModalOpen(true)}
+                        className={`flex-1 py-3 px-4 rounded-xl border-2 border-dashed ${activeTheme.border} hover:opacity-80 transition-opacity flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-wider cursor-pointer`}
+                      >
+                        Pin Location on Map
+                      </button>
+                      {formData.locationUrl && formData.locationUrl.includes('query=') && (
+                        <button
+                          type="button"
+                          onClick={() => setFormData({ ...formData, locationUrl: '' })}
+                          className="p-3 rounded-xl border border-rose-400/40 text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          title="Remove Pin"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Personal Note */}
+              <div className="studio-stagger space-y-3">
+                <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>A Romantic Note</h3>
+                <textarea
+                  rows={3}
+                  dir="auto"
+                  value={formData.message}
+                  placeholder="Optional poetic message in English or العربية..."
+                  className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all font-serif text-base resize-none`}
+                  onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+                />
+              </div>
+
+              {/* Card Design Options */}
+              <div className="studio-stagger space-y-5">
+                <div className="flex items-center justify-between">
+                  <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>Card Design Options</h3>
+                  <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={showOrnaments}
+                      onChange={(e) => setShowOrnaments(e.target.checked)}
+                      className="accent-current"
+                    />
+                    <span>Show Ornaments</span>
+                  </label>
+                </div>
+
+                {/* 12 Card Layout Styles */}
+                <div className="studio-scroll grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[290px] overflow-y-auto pr-2">
+                  {CARD_STYLES.map((style) => (
+                    <button
+                      key={style.key}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, cardStyle: style.key })}
+                      className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                        formData.cardStyle === style.key
+                          ? 'shadow-lg scale-[1.02]'
+                          : `${activeTheme.border} opacity-80 hover:opacity-100`
+                      }`}
+                      style={
+                        formData.cardStyle === style.key
+                          ? { borderColor: activeTheme.accentHex }
+                          : undefined
+                      }
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-base">{style.icon}</span>
+                        <span className="text-[10px] opacity-60 font-tajawal">{style.labelAr}</span>
+                      </div>
+                      <p className="text-xs font-semibold leading-tight">{style.label}</p>
+                      <p className="text-[10px] opacity-60 mt-0.5 leading-tight">{style.description}</p>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Portrait Shape & Name Typography */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-[10px] uppercase tracking-widest font-bold opacity-65 block">
+                      Portrait Frame Shape
+                    </label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { key: 'circle', label: 'Circle' },
+                          { key: 'arch', label: 'Arch' },
+                          { key: 'square', label: 'Square' },
+                        ] as { key: PortraitShape; label: string }[]
+                      ).map((shape) => (
+                        <button
+                          key={shape.key}
+                          type="button"
+                          onClick={() => setPortraitShape(shape.key)}
+                          className={`py-2 px-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                            portraitShape === shape.key
+                              ? `${activeTheme.buttonBg} ${activeTheme.buttonText} border-transparent shadow-sm`
+                              : `${activeTheme.border} opacity-75 hover:opacity-100`
+                          }`}
+                        >
+                          {shape.label}
+                        </button>
                       ))}
                     </div>
-                  </motion.button>
-                ))}
+                  </div>
 
-                {/* Custom Palette Button */}
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  type="button"
-                  onClick={() => setFormData({ ...formData, dressCodePalette: 'custom' })}
-                  className={`relative p-4 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-3 ${
-                    formData.dressCodePalette === 'custom' ? 'border-[#8a4b3b] shadow-lg shadow-pink-100 bg-white' : 'border-[#f0e4dc] bg-white/50 hover:bg-white'
-                  }`}
-                >
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#8a6b52]">
-                    Custom Palette
-                  </span>
-                  <div className="flex gap-1">
-                    {formData.dressCodeColors.map((c, i) => (
-                      <div key={i} className="relative w-4 h-4 sm:w-5 sm:h-5 rounded-full overflow-hidden shadow-sm border border-black/10">
-                         {formData.dressCodePalette === 'custom' ? (
-                            <input 
-                              type="color" 
-                              value={c} 
+                  <div className="space-y-2">
+                    <label className="text-[10px] uppercase tracking-widest font-bold opacity-65 block">
+                      Name Typography
+                    </label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { key: 'classic', label: 'Classic' },
+                          { key: 'script', label: 'Script' },
+                          { key: 'grand', label: 'Grand' },
+                        ] as { key: NameFontStyle; label: string }[]
+                      ).map((ns) => (
+                        <button
+                          key={ns.key}
+                          type="button"
+                          onClick={() => setNameStyle(ns.key)}
+                          className={`py-2 px-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                            nameStyle === ns.key
+                              ? `${activeTheme.buttonBg} ${activeTheme.buttonText} border-transparent shadow-sm`
+                              : `${activeTheme.border} opacity-75 hover:opacity-100`
+                          }`}
+                        >
+                          {ns.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Card Language Mode */}
+                <div className="space-y-2">
+                  <label className="text-[10px] uppercase tracking-widest font-bold opacity-65 block">
+                    Card Language Mode
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {CARD_LANG_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setCardLang(opt.key)}
+                        className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                          cardLang === opt.key
+                            ? `${activeTheme.buttonBg} ${activeTheme.buttonText} border-transparent shadow-md`
+                            : `${activeTheme.border} opacity-75 hover:opacity-100`
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Poetic Quote Preset / Custom */}
+                <div className="space-y-2">
+                  <label className="text-[10px] uppercase tracking-widest font-bold opacity-65 block">
+                    Card Poetic Quote (Optional)
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ROMANTIC_CARD_QUOTES.map((q) => (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => setCustomQuote(q.text)}
+                        className={`px-3 py-1.5 rounded-full border text-[11px] transition-all cursor-pointer ${
+                          customQuote === q.text
+                            ? `${activeTheme.buttonBg} ${activeTheme.buttonText} border-transparent`
+                            : `${activeTheme.border} opacity-75 hover:opacity-100`
+                        }`}
+                      >
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    dir="auto"
+                    value={customQuote}
+                    onChange={(e) => setCustomQuote(e.target.value)}
+                    placeholder="Or type your own romantic verse..."
+                    className={`w-full border-b ${activeTheme.border} bg-transparent p-2.5 outline-none text-xs`}
+                  />
+                </div>
+              </div>
+
+              {/* Themes Picker (26 themes with category filter) */}
+              <div className="studio-stagger space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>
+                    Choose Your Theme ({Object.keys(WEDDING_THEMES).length})
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {THEME_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        onClick={() => setThemeCategory(cat.key)}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border transition-all cursor-pointer ${
+                          themeCategory === cat.key
+                            ? `${activeTheme.buttonBg} ${activeTheme.buttonText} border-transparent`
+                            : `${activeTheme.border} opacity-70 hover:opacity-100`
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="studio-scroll grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[340px] overflow-y-auto pr-2">
+                  {filteredThemes.map(([themeKey, themeStyles]) => (
+                    <button
+                      key={themeKey}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, theme: themeKey })}
+                      className={`p-3 rounded-2xl border-2 transition-all flex flex-col items-start gap-1.5 text-left cursor-pointer ${
+                        formData.theme === themeKey
+                          ? 'shadow-lg scale-[1.01]'
+                          : `${activeTheme.border} opacity-85 hover:opacity-100`
+                      }`}
+                      style={
+                        formData.theme === themeKey
+                          ? { borderColor: activeTheme.accentHex }
+                          : undefined
+                      }
+                    >
+                      <div className="flex items-center gap-1.5">
+                        {themeStyles.swatch.map((hex, idx) => (
+                          <span
+                            key={idx}
+                            className="w-4 h-4 rounded-full border border-black/15 shadow-xs"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-xs font-semibold leading-tight">{themeStyles.name}</span>
+                      <span className="text-[10px] opacity-60 leading-tight">{themeStyles.tagline}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Opening Reveal Picker (14 reveals) */}
+              <div className="studio-stagger space-y-3">
+                <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>
+                  Opening Reveal Style ({ANIMATION_STYLES.length})
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {ANIMATION_STYLES.map((anim) => (
+                    <div
+                      key={anim.key}
+                      onClick={() => setFormData({ ...formData, animationStyle: anim.key })}
+                      className={`p-3.5 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer ${
+                        formData.animationStyle === anim.key
+                          ? 'shadow-lg scale-[1.02]'
+                          : `${activeTheme.border} opacity-80 hover:opacity-100`
+                      }`}
+                      style={
+                        formData.animationStyle === anim.key
+                          ? { borderColor: activeTheme.accentHex }
+                          : undefined
+                      }
+                    >
+                      <span className="text-xl">{anim.icon}</span>
+                      <span className="text-[11px] font-semibold text-center">{anim.label}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPreviewStyle(anim.key);
+                        }}
+                        className="text-[9px] font-bold tracking-wider px-2.5 py-0.5 rounded-full border mt-1 uppercase cursor-pointer opacity-80 hover:opacity-100"
+                        style={{ borderColor: activeTheme.accentHex, color: activeTheme.accentHex }}
+                      >
+                        Preview
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Dress Code */}
+              <div className="studio-stagger space-y-3">
+                <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>Evening Dress Code</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {Object.entries(DRESS_CODES).map(([key, colors]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() =>
+                        setFormData({ ...formData, dressCodePalette: key, dressCodeColors: colors })
+                      }
+                      className={`p-3.5 rounded-2xl border-2 transition-all flex flex-col items-center gap-2 cursor-pointer ${
+                        formData.dressCodePalette === key
+                          ? 'shadow-md'
+                          : `${activeTheme.border} opacity-75 hover:opacity-100`
+                      }`}
+                      style={
+                        formData.dressCodePalette === key
+                          ? { borderColor: activeTheme.accentHex }
+                          : undefined
+                      }
+                    >
+                      <span className="text-[10px] font-bold uppercase tracking-widest">
+                        {key.replace(/([A-Z])/g, ' $1').trim()}
+                      </span>
+                      <div className="flex gap-1">
+                        {colors.map((c, i) => (
+                          <div key={i} className="w-4 h-4 rounded-full" style={{ backgroundColor: c }} />
+                        ))}
+                      </div>
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, dressCodePalette: 'custom' })}
+                    className={`p-3.5 rounded-2xl border-2 transition-all flex flex-col items-center gap-2 cursor-pointer ${
+                      formData.dressCodePalette === 'custom'
+                        ? 'shadow-md'
+                        : `${activeTheme.border} opacity-75 hover:opacity-100`
+                    }`}
+                    style={
+                      formData.dressCodePalette === 'custom'
+                        ? { borderColor: activeTheme.accentHex }
+                        : undefined
+                    }
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-widest">Custom</span>
+                    <div className="flex gap-1">
+                      {formData.dressCodeColors.map((c, i) => (
+                        <div
+                          key={i}
+                          className="relative w-4 h-4 rounded-full overflow-hidden border border-black/15"
+                        >
+                          {formData.dressCodePalette === 'custom' ? (
+                            <input
+                              type="color"
+                              value={c}
                               onChange={(e) => {
                                 const newColors = [...formData.dressCodeColors];
                                 newColors[i] = e.target.value;
                                 setFormData({ ...formData, dressCodeColors: newColors });
                               }}
-                              className="absolute inset-[-10px] w-[200%] h-[200%] cursor-pointer border-0 p-0"
+                              className="absolute inset-[-8px] w-[200%] h-[200%] cursor-pointer border-0 p-0"
                             />
-                         ) : (
-                            <div className="w-full h-full bg-gradient-to-tr from-pink-300 via-purple-300 to-indigo-300"></div>
-                         )}
-                      </div>
-                    ))}
-                  </div>
-                </motion.button>
-              </div>
-            </motion.div>
-
-            {/* Section 4: Portraits */}
-            <motion.div variants={itemVariants} className="space-y-6">
-              <h3 className="font-serif text-lg italic text-[#8a4b3b]">The Portraits</h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div className={`p-4 border-2 border-dashed rounded-3xl transition-all text-center ${(brideImage || existingImages.bride) ? 'border-[#e4a6a1] bg-pink-50/30' : 'border-[#f0e4dc]'}`}>
-                  <label className="cursor-pointer block relative">
-                    {bridePreviewUrl && (
-                      <div className="w-full aspect-square rounded-2xl overflow-hidden mb-3 border border-pink-100/50 shadow-sm relative group">
-                        <img src={bridePreviewUrl} alt="Bride" className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                          <span className="text-white text-xs font-bold uppercase tracking-wider">Change</span>
+                          ) : (
+                            <div className="w-full h-full bg-gradient-to-tr from-rose-300 via-amber-200 to-indigo-300" />
+                          )}
                         </div>
-                      </div>
-                    )}
-                    <p className="text-[10px] font-bold uppercase mb-2 text-[#8a6b52]">{brideImage ? '✓ Bride Selected' : existingImages.bride ? '✓ Existing Image' : 'Upload Bride'}</p>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onClick={(e: any) => { e.target.value = null; }}
-                      onChange={(e) => {
-                      const file = e.target.files ? e.target.files[0] : null;
-                      if (file && file.size > 5 * 1024 * 1024) {
-                        alert('Image size should be max 5 MB');
-                        e.target.value = '';
-                        return;
-                      }
-                      setBrideImage(file);
-                    }} />
-                    <div className="text-xs text-stone-400 font-serif">Click to choose (Max 5MB)</div>
-                  </label>
-                </div>
-                <div className={`p-4 border-2 border-dashed rounded-3xl transition-all text-center ${(groomImage || existingImages.groom) ? 'border-[#e4a6a1] bg-pink-50/30' : 'border-[#f0e4dc]'}`}>
-                  <label className="cursor-pointer block relative">
-                    {groomPreviewUrl && (
-                      <div className="w-full aspect-square rounded-2xl overflow-hidden mb-3 border border-pink-100/50 shadow-sm relative group">
-                        <img src={groomPreviewUrl} alt="Groom" className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                          <span className="text-white text-xs font-bold uppercase tracking-wider">Change</span>
-                        </div>
-                      </div>
-                    )}
-                    <p className="text-[10px] font-bold uppercase mb-2 text-[#8a6b52]">{groomImage ? '✓ Groom Selected' : existingImages.groom ? '✓ Existing Image' : 'Upload Groom'}</p>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onClick={(e: any) => { e.target.value = null; }}
-                      onChange={(e) => {
-                      const file = e.target.files ? e.target.files[0] : null;
-                      if (file && file.size > 5 * 1024 * 1024) {
-                        alert('Image size should be max 5 MB');
-                        e.target.value = '';
-                        return;
-                      }
-                      setGroomImage(file);
-                    }} />
-                    <div className="text-xs text-stone-400 font-serif">Click to choose (Max 5MB)</div>
-                  </label>
+                      ))}
+                    </div>
+                  </button>
                 </div>
               </div>
-            </motion.div>
 
-            {/* Submit */}
-            <motion.div variants={itemVariants} className="pt-6">
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-[#8a4b3b] text-white font-serif text-xl py-5 rounded-full hover:bg-[#6e3b2e] hover:shadow-2xl transition-all disabled:opacity-50 relative overflow-hidden group"
-              >
-                <AnimatePresence mode="wait">
-                  {loading ? (
-                    <motion.div
-                      key="loading"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="flex items-center justify-center gap-2"
+              {/* Portraits */}
+              <div className="studio-stagger space-y-3">
+                <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>Couple Portraits</h3>
+                <div className="grid grid-cols-2 gap-4">
+                  {[
+                    {
+                      label: 'Bride / Partner 1',
+                      file: brideImage,
+                      existing: existingImages.bride,
+                      preview: bridePreviewUrl,
+                      onSelect: setBrideImage,
+                    },
+                    {
+                      label: 'Groom / Partner 2',
+                      file: groomImage,
+                      existing: existingImages.groom,
+                      preview: groomPreviewUrl,
+                      onSelect: setGroomImage,
+                    },
+                  ].map((item, idx) => (
+                    <div
+                      key={idx}
+                      className={`p-4 border-2 border-dashed rounded-3xl text-center ${activeTheme.border}`}
                     >
-                      <motion.span animate={{ scale: [1, 1.2, 1] }} transition={{ repeat: Infinity }} className="text-2xl">♥</motion.span>
-                      Crafting...
-                    </motion.div>
-                  ) : (
-                    <motion.span key="normal">{editingSlug ? 'Update Invitation' : 'Publish Invitation'}</motion.span>
-                  )}
-                </AnimatePresence>
-              </button>
-            </motion.div>
-          </form>
-        </div>
-      </motion.div>
-
-      <AnimatePresence>
-        {isMapModalOpen && (
-          <MapPicker 
-            onClose={() => setIsMapModalOpen(false)}
-            onLocationSelect={(lat, lng) => {
-              const url = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
-              setFormData({ ...formData, locationUrl: url });
-            }}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* The Live Animation Preview Modal */}
-      <AnimatePresence>
-        {previewStyle && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-stone-900/90 backdrop-blur-md flex flex-col items-center justify-center p-4"
-          >
-            {/* Floating Close Button */}
-            <motion.button
-              whileHover={{ scale: 1.1, rotate: 90 }}
-              whileTap={{ scale: 0.9 }}
-              onClick={() => setPreviewStyle(null)}
-              className="absolute top-6 right-6 z-50 bg-white/10 hover:bg-white/20 border border-white/20 text-white w-12 h-12 rounded-full flex items-center justify-center text-xl shadow-2xl transition-all"
-            >
-              ✕
-            </motion.button>
-
-            {/* Modal Info Banner */}
-            <div className="absolute top-6 left-1/2 -translate-x-1/2 z-40 text-center pointer-events-none w-full px-4">
-              <p className="text-[10px] uppercase tracking-[0.25em] text-pink-300 font-bold mb-1">Live Interactive Preview</p>
-              <h4 className="text-white text-base sm:text-lg font-serif italic">Tap the card to test its transition</h4>
-            </div>
-
-            {/* Live Invitation Rendering */}
-            <div className="w-full max-w-lg h-[80vh] sm:h-[85vh] rounded-3xl bg-stone-950 border border-stone-800/80 shadow-2xl relative flex items-center justify-center p-2 sm:p-6 overflow-hidden select-none">
-              <div className="scale-[0.8] sm:scale-100 flex items-center justify-center w-full h-full">
-                <AnimatedInvitation 
-                  wedding={{
-                    partner_one: formData.brideName || 'Bride',
-                    partner_two: formData.groomName || 'Groom',
-                    wedding_date: formData.date || new Date().toISOString().split('T')[0],
-                    location: formData.location || 'The White Garden, Cairo',
-                    location_url: formData.locationUrl || null,
-                    theme: `${formData.theme}:${previewStyle}`,
-                    type: formData.type || 'wedding',
-                    message: formData.message || 'We are so excited to celebrate our love story with you!',
-                    image_one_url: null,
-                    image_two_url: null,
-                    resolved_location_url: formData.locationUrl || null,
-                  }}
-                  theme={WEDDING_THEMES[formData.theme] || WEDDING_THEMES.minimal}
-                />
+                      <label className="cursor-pointer block relative">
+                        {item.preview && (
+                          <div className="w-full aspect-square rounded-2xl overflow-hidden mb-3 shadow-sm">
+                            <img src={item.preview} alt={item.label} className="w-full h-full object-cover" />
+                          </div>
+                        )}
+                        <p className="text-[10px] font-bold uppercase mb-1">
+                          {item.file ? `✓ ${item.label}` : item.existing ? '✓ Existing Photo' : `Upload ${item.label}`}
+                        </p>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onClick={(e: any) => {
+                            e.target.value = null;
+                          }}
+                          onChange={(e) => {
+                            const file = e.target.files ? e.target.files[0] : null;
+                            if (file && file.size > 5 * 1024 * 1024) {
+                              alert('Image size should be max 5 MB');
+                              e.target.value = '';
+                              return;
+                            }
+                            item.onSelect(file);
+                          }}
+                        />
+                        <span className="text-xs opacity-55">Max 5MB</span>
+                      </label>
+                    </div>
+                  ))}
+                </div>
               </div>
+
+              {/* Submit */}
+              <div className="studio-stagger pt-4">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className={`w-full font-serif text-xl py-4 rounded-full hover:opacity-90 hover:shadow-2xl transition-all disabled:opacity-50 cursor-pointer ${activeTheme.buttonBg} ${activeTheme.buttonText}`}
+                >
+                  {loading
+                    ? 'Crafting Your Invitation...'
+                    : editingSlug
+                    ? 'Update Invitation'
+                    : 'Publish Invitation'}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* RIGHT COLUMN: STICKY LIVE CARD PREVIEW */}
+          <div className="lg:col-span-5 lg:sticky lg:top-8 space-y-4">
+            <div className={`rounded-[2rem] p-5 sm:p-6 border ${activeTheme.border} ${activeTheme.cardBg} shadow-2xl`}>
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <div>
+                  <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>Live Card Studio</h3>
+                  <p className="text-xs opacity-65">6 Styles • EN, العربية & Mixed AR+EN</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadCard}
+                  className={`px-4 py-2 text-xs font-semibold uppercase tracking-wider rounded-full shadow transition-all hover:opacity-90 cursor-pointer ${activeTheme.buttonBg} ${activeTheme.buttonText}`}
+                >
+                  📥 PNG
+                </button>
+              </div>
+
+              <InvitationCard
+                ref={cardRef}
+                partnerOne={formData.brideName || 'Bride'}
+                partnerTwo={formData.groomName || 'Groom'}
+                weddingDate={formData.date}
+                location={formData.location || 'Venue / Location'}
+                type={formData.type}
+                imageOneUrl={brideCardImageUrl}
+                imageTwoUrl={groomCardImageUrl}
+                themeKey={formData.theme}
+                lang={cardLang}
+                cardStyle={formData.cardStyle}
+                portraitShape={portraitShape}
+                nameStyle={nameStyle}
+                eventTime={eventTime}
+                customQuote={customQuote || formData.message.trim()}
+                showOrnaments={showOrnaments}
+              />
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </div>
+      </div>
+
+      {isMapModalOpen && (
+        <MapPicker
+          onClose={() => setIsMapModalOpen(false)}
+          onLocationSelect={(lat, lng) => {
+            const url = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+            setFormData({ ...formData, locationUrl: url });
+          }}
+        />
+      )}
+
+      {/* Live Animation Preview Modal */}
+      {previewStyle && (
+        <div className="fixed inset-0 z-50 bg-stone-950/90 backdrop-blur-md flex flex-col items-center justify-center p-4">
+          <button
+            type="button"
+            onClick={() => setPreviewStyle(null)}
+            className="absolute top-6 right-6 z-[80] bg-white/15 hover:bg-white/25 border border-white/25 text-white w-11 h-11 rounded-full flex items-center justify-center text-lg shadow-2xl transition-all cursor-pointer"
+          >
+            ✕
+          </button>
+
+          <div className="mb-4 text-center pointer-events-none px-4">
+            <p className="text-[10px] uppercase tracking-[0.25em] text-amber-300 font-bold mb-1">
+              Live Opening Preview
+            </p>
+            <h4 className="text-white text-base sm:text-lg font-serif italic">
+              Tap the invitation to experience the reveal
+            </h4>
+          </div>
+
+          <div className="w-full max-w-lg h-[78vh] sm:h-[82vh] rounded-3xl bg-stone-950 border border-stone-800 shadow-2xl relative overflow-y-auto studio-scroll select-none">
+            <AnimatedInvitation
+              key={previewStyle}
+              isPreview
+              wedding={{
+                partner_one: formData.brideName || 'Layla',
+                partner_two: formData.groomName || 'Omar',
+                wedding_date: formData.date || new Date().toISOString().split('T')[0],
+                location: formData.location || 'The White Garden, Cairo',
+                location_url: formData.locationUrl || null,
+                theme: `${formData.theme}:${previewStyle}:${formData.cardStyle}`,
+                type: formData.type || 'wedding',
+                message: formData.message || '',
+                image_one_url: null,
+                image_two_url: null,
+                resolved_location_url: formData.locationUrl || null,
+              }}
+              theme={activeTheme}
+            />
+          </div>
+        </div>
+      )}
     </main>
   );
 }

@@ -1,7 +1,12 @@
 'use client';
 
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useRef } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ThemeConfig } from '@/app/constants/themes';
+import { formatLocalizedDate } from '@/app/lib/i18n';
+
+gsap.registerPlugin(ScrollTrigger);
 
 interface Props {
   wedding: any;
@@ -29,6 +34,8 @@ interface Props {
   };
 }
 
+const CELEBRATION_ANGLES = [0, 36, 72, 108, 144, 180, 216, 252, 288, 324];
+
 export default function RsvpSection({
   wedding,
   theme,
@@ -45,193 +52,273 @@ export default function RsvpSection({
   rsvpLoading,
   rsvpError,
   handleRsvpSubmit,
-  langConfig
+  langConfig,
 }: Props) {
-  const { isAr, dir, fontTitle, fontBody, t } = langConfig;
+  const { lang, isAr, dir, fontTitle, fontBody, t } = langConfig;
+  const cardRef = useRef<HTMLDivElement>(null);
+  const successRef = useRef<HTMLDivElement>(null);
 
-  // reply by date (30 days before wedding) — always in English
+  useEffect(() => {
+    if (!cardRef.current) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        cardRef.current,
+        { opacity: 0, y: 36, scale: 0.97 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.95,
+          ease: 'power3.out',
+          scrollTrigger: {
+            trigger: cardRef.current,
+            start: 'top 84%',
+            once: true,
+          },
+        }
+      );
+
+      gsap.fromTo(
+        '.rsvp-field',
+        { opacity: 0, y: 18 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.65,
+          stagger: 0.09,
+          ease: 'power2.out',
+          scrollTrigger: {
+            trigger: cardRef.current,
+            start: 'top 80%',
+            once: true,
+          },
+        }
+      );
+    }, cardRef);
+
+    return () => ctx.revert();
+  }, []);
+
+  useEffect(() => {
+    if (!rsvpSubmitted || !successRef.current) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        successRef.current,
+        { opacity: 0, scale: 0.92, y: 12 },
+        { opacity: 1, scale: 1, y: 0, duration: 0.7, ease: 'back.out(1.6)' }
+      );
+      gsap.fromTo(
+        '.rsvp-sparkle',
+        { scale: 0, opacity: 1, x: 0, y: 0 },
+        {
+          scale: 1.3,
+          opacity: 0,
+          x: (i: number) => Math.cos((CELEBRATION_ANGLES[i % CELEBRATION_ANGLES.length] * Math.PI) / 180) * 65,
+          y: (i: number) => Math.sin((CELEBRATION_ANGLES[i % CELEBRATION_ANGLES.length] * Math.PI) / 180) * 65,
+          duration: 1.0,
+          stagger: 0.04,
+          ease: 'power3.out',
+        }
+      );
+    }, successRef);
+    return () => ctx.revert();
+  }, [rsvpSubmitted]);
+
   const targetDate = new Date(wedding.wedding_date);
   const replyDateObj = new Date(targetDate.getTime() - 30 * 24 * 60 * 60 * 1000);
-  const replyByDate = replyDateObj.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const replyByDate = formatLocalizedDate(replyDateObj, lang, {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
 
-  // Format options — always use English numbers
   const selectLabel = (num: number) => {
     if (!isAr) return `${num} ${num === 1 ? t.guest : t.guests}`;
-    if (num === 1) return `1 (${t.guest})`;
+    if (num === 1) return `1 ${t.guest}`;
     return `${num} ${t.guests}`;
   };
 
   return (
-    <section id="rsvp-section" className="py-20 px-6 max-w-3xl mx-auto">
-      <motion.div
+    <section id="section-rsvp" className="py-20 px-6 max-w-3xl mx-auto">
+      <div
+        ref={cardRef}
         dir={dir}
-        initial={{ opacity: 0, y: 40, scale: 0.97 }}
-        whileInView={{ opacity: 1, y: 0, scale: 1 }}
-        viewport={{ once: true, margin: "-100px" }}
-        transition={{ duration: 1.0, ease: [0.16, 1, 0.3, 1] }}
-        className={`p-10 sm:p-14 rounded-[3xl] border-2 ${theme.border} ${theme.cardBg} shadow-2xl relative overflow-hidden backdrop-blur-sm`}
+        className={`p-8 sm:p-14 rounded-[2rem] border ${theme.border} ${theme.cardBg} shadow-2xl relative overflow-hidden backdrop-blur-sm`}
       >
         <div className="text-center mb-8">
-          <h2 className={`text-4xl sm:text-5xl italic ${fontTitle}`}>{t.rsvp}</h2>
-          <p className={`text-[10px] uppercase tracking-[0.25em] opacity-60 mt-3 ${fontBody}`}>
+          <h2 className={`text-3xl sm:text-5xl ${fontTitle}`} style={{ color: theme.accentHex }}>
+            {t.rsvp}
+          </h2>
+          <p
+            className={`text-xs opacity-65 mt-3 ${
+              isAr ? 'font-tajawal arabic-text' : `uppercase tracking-[0.22em] ${fontBody}`
+            }`}
+          >
             {t.kindlyReply} {replyByDate}
           </p>
         </div>
 
-        <AnimatePresence mode="wait">
-          {rsvpSubmitted ? (
-            <motion.div
-              key="submitted"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              className="text-center py-10 flex flex-col items-center"
-            >
-              <motion.div
-                animate={{ scale: [1, 1.2, 1], rotate: [0, 10, -10, 0] }}
-                transition={{ duration: 0.8, repeat: 1 }}
-                className="text-5xl mb-6"
-              >
-                🎉
-              </motion.div>
-              <h3 className={`text-2xl font-bold mb-4 ${fontTitle}`}>{t.thankYou}</h3>
-              <p className={`text-base leading-relaxed opacity-90 max-w-sm mx-auto mb-8 ${fontBody}`}>
-                {t.rsvpReceived}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setRsvpSubmitted(false);
-                  // Clear localStorage so user can re-submit
-                  if (typeof window !== 'undefined') {
-                    localStorage.removeItem(`rsvp_submitted_${wedding.slug}`);
-                  }
-                }}
-                className={`px-8 py-3.5 rounded-full border border-dashed border-current text-xs uppercase tracking-widest hover:opacity-75 transition-opacity font-bold ${fontBody}`}
-              >
-                {t.editResponse}
-              </button>
-            </motion.div>
-          ) : (
-            <motion.form
-              key="form"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onSubmit={handleRsvpSubmit}
-              className="space-y-6"
-            >
-              {/* Attendance choice */}
-              <div className="space-y-3">
-                <label className={`block text-xs uppercase tracking-widest opacity-60 font-bold ${fontBody} ${isAr ? 'text-right' : 'text-left'}`}>
-                  {t.willYouAttend}
-                </label>
-                <div className="grid grid-cols-2 gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setRsvpAttending(true)}
-                    className={`py-4 rounded-2xl border-2 font-bold text-sm tracking-wider transition-all ${
-                      rsvpAttending === true
-                        ? 'border-transparent bg-emerald-600 text-white shadow-lg shadow-emerald-900/10'
-                        : `border-current border-opacity-20 hover:border-opacity-65`
-                    } ${fontBody}`}
-                  >
-                    {t.happilyAttend}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRsvpAttending(false)}
-                    className={`py-4 rounded-2xl border-2 font-bold text-sm tracking-wider transition-all ${
-                      rsvpAttending === false
-                        ? 'border-transparent bg-rose-700 text-white shadow-lg shadow-rose-950/10'
-                        : `border-current border-opacity-20 hover:border-opacity-65`
-                    } ${fontBody}`}
-                  >
-                    {t.regretfullyDecline}
-                  </button>
-                </div>
-              </div>
-
-              {/* Guest Name */}
-              <div className="space-y-2">
-                <label htmlFor="rsvp-name" className={`block text-xs uppercase tracking-widest opacity-60 font-bold ${fontBody} ${isAr ? 'text-right' : 'text-left'}`}>
-                  {t.yourName}
-                </label>
-                <input
-                  type="text"
-                  id="rsvp-name"
-                  value={rsvpName}
-                  onChange={(e) => setRsvpName(e.target.value)}
-                  placeholder={t.guestFullName}
-                  required
-                  className={`w-full p-4 rounded-2xl border-2 border-current border-opacity-20 focus:border-opacity-80 bg-transparent outline-none transition-all placeholder:opacity-40 text-sm ${fontBody} ${isAr ? 'text-right' : 'text-left'}`}
-                />
-              </div>
-
-              {/* Guests Count (Only if attending) */}
-              {rsvpAttending === true && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  className="space-y-2 overflow-hidden"
+        {rsvpSubmitted ? (
+          <div ref={successRef} className="text-center py-8 flex flex-col items-center relative">
+            <div className="relative text-5xl mb-5 flex items-center justify-center">
+              <span>✨</span>
+              {CELEBRATION_ANGLES.map((_, idx) => (
+                <span
+                  key={idx}
+                  className="rsvp-sparkle absolute text-sm pointer-events-none"
+                  style={{ color: theme.accentHex }}
                 >
-                  <label htmlFor="rsvp-guests" className={`block text-xs uppercase tracking-widest opacity-60 font-bold ${fontBody} ${isAr ? 'text-right' : 'text-left'}`}>
-                    {t.guestsCount}
-                  </label>
-                  <select
-                    id="rsvp-guests"
-                    value={rsvpGuestsCount}
-                    onChange={(e) => setRsvpGuestsCount(Number(e.target.value))}
-                    className={`w-full p-4 rounded-2xl border-2 border-current border-opacity-20 focus:border-opacity-80 bg-transparent outline-none transition-all text-sm ${fontBody} ${isAr ? 'text-right' : 'text-left'}`}
-                  >
-                    {[1, 2, 3, 4, 5, 6].map(num => (
-                      <option key={num} value={num} className="bg-stone-900 text-white">
-                        {selectLabel(num)}
-                      </option>
-                    ))}
-                  </select>
-                </motion.div>
-              )}
-
-              {/* Notes/Wishes */}
-              <div className="space-y-2">
-                <label htmlFor="rsvp-notes" className={`block text-xs uppercase tracking-widest opacity-60 font-bold ${fontBody} ${isAr ? 'text-right' : 'text-left'}`}>
-                  {t.messageToCouple}
-                </label>
-                <textarea
-                  id="rsvp-notes"
-                  value={rsvpNotes}
-                  onChange={(e) => setRsvpNotes(e.target.value)}
-                  placeholder={t.messagePlaceholder}
-                  rows={3}
-                  className={`w-full p-4 rounded-2xl border-2 border-current border-opacity-20 focus:border-opacity-80 bg-transparent outline-none transition-all placeholder:opacity-40 text-sm resize-none ${fontBody} ${isAr ? 'text-right' : 'text-left'}`}
-                />
-              </div>
-
-              {rsvpError && (
-                <p className="text-red-500 text-xs font-bold text-center tracking-wider">{rsvpError}</p>
-              )}
-
-              {/* Submit button */}
-              <motion.button
-                whileHover={{ scale: 1.01 }}
-                whileTap={{ scale: 0.99 }}
-                type="submit"
-                disabled={rsvpLoading || rsvpAttending === null}
-                className={`w-full py-4 rounded-full border border-current font-bold uppercase tracking-widest text-xs flex items-center justify-center gap-2 hover:opacity-75 transition-all shadow-md ${
-                  rsvpAttending === null ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
-                } ${fontBody}`}
+                  ✦
+                </span>
+              ))}
+            </div>
+            <h3 className={`text-2xl font-bold mb-3 ${fontTitle}`}>{t.thankYou}</h3>
+            <p className={`text-base leading-relaxed opacity-85 max-w-sm mx-auto mb-8 ${fontBody}`}>
+              {t.rsvpReceived}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setRsvpSubmitted(false);
+                if (typeof window !== 'undefined') {
+                  localStorage.removeItem(`rsvp_submitted_${wedding.slug}`);
+                }
+              }}
+              className={`px-8 py-3 rounded-full border border-dashed ${theme.border} text-xs hover:opacity-75 transition-opacity font-bold cursor-pointer ${
+                isAr ? 'font-tajawal arabic-text' : `uppercase tracking-widest ${fontBody}`
+              }`}
+            >
+              {t.editResponse}
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleRsvpSubmit} className="space-y-6">
+            <div className="rsvp-field space-y-3">
+              <label
+                className={`block text-xs opacity-70 font-semibold ${fontBody} ${
+                  isAr ? 'text-right' : 'text-left uppercase tracking-wider'
+                }`}
               >
-                {rsvpLoading ? (
-                  <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  t.submitRsvp
-                )}
-              </motion.button>
-            </motion.form>
-          )}
-        </AnimatePresence>
-      </motion.div>
+                {t.willYouAttend}
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRsvpAttending(true)}
+                  className={`py-4 px-4 rounded-2xl border font-semibold text-sm transition-all cursor-pointer ${
+                    rsvpAttending === true
+                      ? 'border-transparent bg-emerald-700 text-white shadow-lg'
+                      : `${theme.border} hover:opacity-80`
+                  } ${fontBody}`}
+                >
+                  {t.happilyAttend}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRsvpAttending(false)}
+                  className={`py-4 px-4 rounded-2xl border font-semibold text-sm transition-all cursor-pointer ${
+                    rsvpAttending === false
+                      ? 'border-transparent bg-rose-800 text-white shadow-lg'
+                      : `${theme.border} hover:opacity-80`
+                  } ${fontBody}`}
+                >
+                  {t.regretfullyDecline}
+                </button>
+              </div>
+            </div>
+
+            <div className="rsvp-field space-y-2">
+              <label
+                htmlFor="rsvp-name"
+                className={`block text-xs opacity-70 font-semibold ${fontBody} ${
+                  isAr ? 'text-right' : 'text-left uppercase tracking-wider'
+                }`}
+              >
+                {t.yourName}
+              </label>
+              <input
+                type="text"
+                id="rsvp-name"
+                value={rsvpName}
+                onChange={(e) => setRsvpName(e.target.value)}
+                placeholder={t.guestFullName}
+                required
+                className={`w-full p-4 rounded-2xl border ${theme.border} bg-transparent outline-none transition-all placeholder:opacity-40 text-sm ${fontBody} ${
+                  isAr ? 'text-right' : 'text-left'
+                }`}
+              />
+            </div>
+
+            {rsvpAttending === true && (
+              <div className="rsvp-field space-y-2">
+                <label
+                  htmlFor="rsvp-guests"
+                  className={`block text-xs opacity-70 font-semibold ${fontBody} ${
+                    isAr ? 'text-right' : 'text-left uppercase tracking-wider'
+                  }`}
+                >
+                  {t.guestsCount}
+                </label>
+                <select
+                  id="rsvp-guests"
+                  value={rsvpGuestsCount}
+                  onChange={(e) => setRsvpGuestsCount(Number(e.target.value))}
+                  className={`w-full p-4 rounded-2xl border ${theme.border} bg-transparent outline-none transition-all text-sm ${fontBody} ${
+                    isAr ? 'text-right' : 'text-left'
+                  }`}
+                >
+                  {[1, 2, 3, 4, 5, 6].map((num) => (
+                    <option key={num} value={num} className="bg-stone-900 text-white">
+                      {selectLabel(num)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="rsvp-field space-y-2">
+              <label
+                htmlFor="rsvp-notes"
+                className={`block text-xs opacity-70 font-semibold ${fontBody} ${
+                  isAr ? 'text-right' : 'text-left uppercase tracking-wider'
+                }`}
+              >
+                {t.messageToCouple}
+              </label>
+              <textarea
+                id="rsvp-notes"
+                value={rsvpNotes}
+                onChange={(e) => setRsvpNotes(e.target.value)}
+                placeholder={t.messagePlaceholder}
+                rows={3}
+                className={`w-full p-4 rounded-2xl border ${theme.border} bg-transparent outline-none transition-all placeholder:opacity-40 text-sm resize-none ${fontBody} ${
+                  isAr ? 'text-right' : 'text-left'
+                }`}
+              />
+            </div>
+
+            {rsvpError && (
+              <p className="text-rose-500 text-xs font-semibold text-center">{rsvpError}</p>
+            )}
+
+            <button
+              type="submit"
+              disabled={rsvpLoading || rsvpAttending === null}
+              className={`rsvp-field w-full py-4 rounded-full font-bold text-xs flex items-center justify-center gap-2 hover:opacity-90 transition-all shadow-md ${
+                rsvpAttending === null
+                  ? `border ${theme.border} opacity-40 cursor-not-allowed`
+                  : `${theme.buttonBg} ${theme.buttonText} cursor-pointer`
+              } ${isAr ? 'font-tajawal arabic-text' : `uppercase tracking-widest ${fontBody}`}`}
+            >
+              {rsvpLoading ? (
+                <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              ) : (
+                t.submitRsvp
+              )}
+            </button>
+          </form>
+        )}
+      </div>
     </section>
   );
 }

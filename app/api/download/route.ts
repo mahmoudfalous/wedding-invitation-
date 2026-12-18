@@ -4,7 +4,9 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const imageUrl = searchParams.get('url');
-    const filename = searchParams.get('filename') || 'invitation-card.png';
+    const rawFilename = searchParams.get('filename') || 'invitation-card.png';
+    const asciiFallback =
+      rawFilename.replace(/[^a-zA-Z0-9._-]/g, '_') || 'invitation-card.png';
 
     if (!imageUrl) {
       return NextResponse.json({ error: 'Missing image URL' }, { status: 400 });
@@ -23,7 +25,9 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': contentType,
-        'Content-Disposition': `attachment; filename="${encodeURIComponent(filename)}"`,
+        'Content-Disposition': `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(
+          rawFilename
+        )}`,
         'Cache-Control': 'public, max-age=3600',
       },
     });
