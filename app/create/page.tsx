@@ -12,7 +12,7 @@ import {
 import { supabase } from '@/app/lib/supabase';
 import { toPng } from 'html-to-image';
 import InvitationCard, { CardHighlightField } from '@/app/components/InvitationCard';
-import MobilePreviewSheet from '@/app/components/MobilePreviewSheet';
+import MobilePreviewSheet, { StageBackdrop } from '@/app/components/MobilePreviewSheet';
 import dynamic from 'next/dynamic';
 import AnimatedInvitation from '@/app/w/[slug]/AnimatedInvitation';
 import {
@@ -83,7 +83,19 @@ export default function CreateWedding() {
   const [activeField, setActiveField] = useState<CardHighlightField>(null);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [isDownloadingPng, setIsDownloadingPng] = useState(false);
+  const [isSharingPng, setIsSharingPng] = useState(false);
   const [desktopFading, setDesktopFading] = useState(false);
+  const [stageBackdrop, setStageBackdrop] = useState<StageBackdrop>('auto');
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [sheenPos, setSheenPos] = useState<{ x: number; y: number; active: boolean }>({
+    x: 50,
+    y: 50,
+    active: false,
+  });
+
+  const desktopCardTiltRef = useRef<HTMLDivElement>(null);
+  const tiltXTo = useRef<((v: number) => void) | null>(null);
+  const tiltYTo = useRef<((v: number) => void) | null>(null);
 
   const DEFAULT_FORM_DATA = {
     brideName: '',
@@ -446,6 +458,72 @@ export default function CreateWedding() {
     const t = setTimeout(() => setDesktopFading(false), 180);
     return () => clearTimeout(t);
   }, [formData.theme, formData.cardStyle, cardLang]);
+
+  useEffect(() => {
+    if (!desktopCardTiltRef.current) return;
+    tiltXTo.current = gsap.quickTo(desktopCardTiltRef.current, 'rotateX', {
+      duration: 0.4,
+      ease: 'power2.out',
+    });
+    tiltYTo.current = gsap.quickTo(desktopCardTiltRef.current, 'rotateY', {
+      duration: 0.4,
+      ease: 'power2.out',
+    });
+  }, []);
+
+  const handleShuffleDesign = () => {
+    const themeKeys = Object.keys(WEDDING_THEMES);
+    const randomTheme = themeKeys[Math.floor(Math.random() * themeKeys.length)];
+    const randomStyle = CARD_STYLES[Math.floor(Math.random() * CARD_STYLES.length)].key;
+    const nameStyles: NameFontStyle[] = ['classic', 'script', 'grand'];
+    const randomNameStyle = nameStyles[Math.floor(Math.random() * nameStyles.length)];
+    setFormData((prev) => ({ ...prev, theme: randomTheme, cardStyle: randomStyle }));
+    setNameStyle(randomNameStyle);
+  };
+
+  const handleToggleBackdrop = () => {
+    setStageBackdrop((b) => (b === 'auto' ? 'light' : b === 'light' ? 'dark' : 'auto'));
+  };
+
+  const handleSharePng = async () => {
+    if (!cardRef.current || isSharingPng) return;
+    setIsSharingPng(true);
+    try {
+      if (typeof document !== 'undefined' && document.fonts?.ready) {
+        await document.fonts.ready;
+      }
+      const dataUrl = await toPng(cardRef.current, { quality: 0.95, pixelRatio: 2 });
+      const res = await fetch(dataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], 'wedding-invitation-card.png', { type: 'image/png' });
+
+      if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `${formData.brideName || 'Sara'} & ${formData.groomName || 'Omar'}`,
+        });
+      } else {
+        const link = document.createElement('a');
+        link.download = 'wedding-invitation-card.png';
+        link.href = dataUrl;
+        link.click();
+      }
+    } catch (err) {
+      console.warn('Share cancelled or unavailable:', err);
+    } finally {
+      setIsSharingPng(false);
+    }
+  };
+
+  const currentStyleIndex = Math.max(
+    0,
+    CARD_STYLES.findIndex((s) => s.key === formData.cardStyle)
+  );
+  const currentStyleObj = CARD_STYLES[currentStyleIndex] || CARD_STYLES[0];
+  const stepDesktopStyle = (delta: number) => {
+    const nextIdx = (currentStyleIndex + delta + CARD_STYLES.length) % CARD_STYLES.length;
+    setFormData((prev) => ({ ...prev, cardStyle: CARD_STYLES[nextIdx].key }));
+  };
 
   return (
     <main
@@ -1149,66 +1227,165 @@ export default function CreateWedding() {
 
           {/* DESKTOP STICKY LIVE CARD PREVIEW */}
           <div className="hidden lg:block lg:order-2 lg:col-span-5 lg:sticky lg:top-8 z-30 space-y-4">
-            <div className={`rounded-[2rem] p-6 border ${activeTheme.border} ${activeTheme.cardBg} backdrop-blur-xl shadow-2xl`}>
+            <div
+              className={`rounded-[2rem] p-6 border ${activeTheme.border} ${
+                stageBackdrop === 'light'
+                  ? 'bg-[#f6f3ee]'
+                  : stageBackdrop === 'dark'
+                  ? 'bg-[#100e12]'
+                  : activeTheme.cardBg
+              } backdrop-blur-xl shadow-2xl transition-colors duration-300`}
+            >
               <div className="flex items-center justify-between gap-2 mb-3">
                 <div>
                   <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>
                     {isUiAr ? 'معاينة الكارت المباشرة' : 'Live Card Studio'}
                   </h3>
-                  <p className="text-[11px] opacity-65">12 Styles • EN, العربية & Bilingual</p>
+                  <p className="text-[11px] opacity-65">
+                    {isUiAr ? currentStyleObj.labelAr : currentStyleObj.label} • {currentStyleIndex + 1}/{CARD_STYLES.length}
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={isDownloadingPng}
-                  onClick={handleDownloadCard}
-                  className={`px-4 py-2 text-xs font-semibold uppercase tracking-wider rounded-full shadow transition-all hover:opacity-90 cursor-pointer flex items-center gap-1.5 disabled:opacity-60 ${activeTheme.buttonBg} ${activeTheme.buttonText}`}
-                >
-                  {isDownloadingPng ? (
-                    <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <span>📥</span>
-                  )}
-                  <span>{isDownloadingPng ? 'Saving...' : 'PNG'}</span>
-                </button>
-              </div>
-
-              {/* Desktop Quick Language Switcher Chips */}
-              <div className="flex items-center gap-1.5 mb-4">
-                {CARD_LANG_OPTIONS.map((opt) => (
+                <div className="flex items-center gap-1.5">
                   <button
-                    key={opt.key}
                     type="button"
-                    onClick={() => setCardLang(opt.key)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
-                      cardLang === opt.key
-                        ? `${activeTheme.buttonBg} ${activeTheme.buttonText} border-transparent`
-                        : `${activeTheme.border} opacity-75 hover:opacity-100`
-                    }`}
+                    onClick={handleShuffleDesign}
+                    className={`w-8 h-8 rounded-full border ${activeTheme.border} flex items-center justify-center text-xs cursor-pointer hover:opacity-80`}
+                    title={isUiAr ? 'تشكيلة عشوائية' : 'Surprise Me'}
                   >
-                    {opt.label}
+                    ✨
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={handleToggleBackdrop}
+                    className={`w-8 h-8 rounded-full border ${activeTheme.border} flex items-center justify-center text-xs cursor-pointer hover:opacity-80`}
+                    title={isUiAr ? 'تبديل خلفية المعاينة' : 'Toggle Stage Backdrop'}
+                  >
+                    {stageBackdrop === 'dark' ? '🌙' : stageBackdrop === 'light' ? '☀️' : '◐'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsLightboxOpen(true)}
+                    className={`w-8 h-8 rounded-full border ${activeTheme.border} flex items-center justify-center text-xs cursor-pointer hover:opacity-80`}
+                    title={isUiAr ? 'عرض مكبّر' : 'Expand View'}
+                  >
+                    ⛶
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSharingPng}
+                    onClick={handleSharePng}
+                    className={`w-8 h-8 rounded-full border ${activeTheme.border} flex items-center justify-center text-xs cursor-pointer hover:opacity-80 disabled:opacity-50`}
+                    title={isUiAr ? 'مشاركة' : 'Share PNG'}
+                  >
+                    {isSharingPng ? '…' : '↗'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDownloadingPng}
+                    onClick={handleDownloadCard}
+                    className={`px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider rounded-full shadow transition-all hover:opacity-90 cursor-pointer flex items-center gap-1.5 disabled:opacity-60 ${activeTheme.buttonBg} ${activeTheme.buttonText}`}
+                  >
+                    {isDownloadingPng ? (
+                      <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                    ) : (
+                      <span>📥</span>
+                    )}
+                    <span>{isDownloadingPng ? 'Saving' : 'PNG'}</span>
+                  </button>
+                </div>
               </div>
 
-              <div className={`transition-opacity duration-200 ${desktopFading ? 'opacity-65' : 'opacity-100'}`}>
-                <InvitationCard
-                  partnerOne={formData.brideName}
-                  partnerTwo={formData.groomName}
-                  weddingDate={formData.date}
-                  location={formData.location}
-                  type={formData.type}
-                  imageOneUrl={brideCardImageUrl}
-                  imageTwoUrl={groomCardImageUrl}
-                  themeKey={formData.theme}
-                  lang={cardLang}
-                  cardStyle={formData.cardStyle}
-                  portraitShape={portraitShape}
-                  nameStyle={nameStyle}
-                  eventTime={eventTime}
-                  customQuote={customQuote || formData.message.trim()}
-                  showOrnaments={showOrnaments}
-                  highlightField={activeField}
-                />
+              {/* Desktop Quick Language Switcher + Style Stepper */}
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-1">
+                  {CARD_LANG_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setCardLang(opt.key)}
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-all cursor-pointer ${
+                        cardLang === opt.key
+                          ? `${activeTheme.buttonBg} ${activeTheme.buttonText} border-transparent`
+                          : `${activeTheme.border} opacity-75 hover:opacity-100`
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => stepDesktopStyle(-1)}
+                    className={`w-7 h-7 rounded-full border ${activeTheme.border} flex items-center justify-center text-xs cursor-pointer hover:opacity-80`}
+                    title="Previous style"
+                  >
+                    {isUiAr ? '›' : '‹'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepDesktopStyle(1)}
+                    className={`w-7 h-7 rounded-full border ${activeTheme.border} flex items-center justify-center text-xs cursor-pointer hover:opacity-80`}
+                    title="Next style"
+                  >
+                    {isUiAr ? '‹' : '›'}
+                  </button>
+                </div>
+              </div>
+
+              {/* 3D Hover Tilt + Specular Sheen Preview Stage */}
+              <div
+                style={{ perspective: '1200px' }}
+                onPointerMove={(e) => {
+                  if (!desktopCardTiltRef.current || e.pointerType === 'touch') return;
+                  const rect = desktopCardTiltRef.current.getBoundingClientRect();
+                  const nx = (e.clientX - rect.left) / rect.width;
+                  const ny = (e.clientY - rect.top) / rect.height;
+                  tiltXTo.current?.(-(ny - 0.5) * 8);
+                  tiltYTo.current?.((nx - 0.5) * 10);
+                  setSheenPos({ x: nx * 100, y: ny * 100, active: true });
+                }}
+                onPointerLeave={() => {
+                  tiltXTo.current?.(0);
+                  tiltYTo.current?.(0);
+                  setSheenPos((p) => ({ ...p, active: false }));
+                }}
+              >
+                <div
+                  ref={desktopCardTiltRef}
+                  style={{ transformStyle: 'preserve-3d' }}
+                  className={`relative rounded-[2rem] transition-opacity duration-200 ${
+                    desktopFading ? 'opacity-65' : 'opacity-100'
+                  }`}
+                >
+                  {/* Specular Light Sheen */}
+                  <div
+                    className="absolute inset-0 rounded-[2rem] pointer-events-none z-30 transition-opacity duration-300"
+                    style={{
+                      opacity: sheenPos.active ? 0.35 : 0,
+                      background: `radial-gradient(circle at ${sheenPos.x}% ${sheenPos.y}%, rgba(255,255,255,0.45) 0%, transparent 55%)`,
+                    }}
+                  />
+                  <InvitationCard
+                    partnerOne={formData.brideName}
+                    partnerTwo={formData.groomName}
+                    weddingDate={formData.date}
+                    location={formData.location}
+                    type={formData.type}
+                    imageOneUrl={brideCardImageUrl}
+                    imageTwoUrl={groomCardImageUrl}
+                    themeKey={formData.theme}
+                    lang={cardLang}
+                    cardStyle={formData.cardStyle}
+                    portraitShape={portraitShape}
+                    nameStyle={nameStyle}
+                    eventTime={eventTime}
+                    customQuote={customQuote || formData.message.trim()}
+                    showOrnaments={showOrnaments}
+                    highlightField={activeField}
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -1238,10 +1415,50 @@ export default function CreateWedding() {
         highlightField={activeField}
         isKeyboardOpen={isKeyboardOpen}
         isDownloadingPng={isDownloadingPng}
+        isSharingPng={isSharingPng}
         onDownloadPng={handleDownloadCard}
+        onSharePng={handleSharePng}
+        onShuffle={handleShuffleDesign}
+        backdrop={stageBackdrop}
+        onToggleBackdrop={handleToggleBackdrop}
         isUiAr={isUiAr}
         activeTheme={activeTheme}
       />
+
+      {/* Fullscreen Card Lightbox Modal */}
+      {isLightboxOpen && (
+        <div
+          onClick={() => setIsLightboxOpen(false)}
+          className="fixed inset-0 z-[75] bg-stone-950/90 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setIsLightboxOpen(false)}
+            className="absolute top-6 right-6 z-[80] bg-white/15 hover:bg-white/25 border border-white/25 text-white w-11 h-11 rounded-full flex items-center justify-center text-lg cursor-pointer"
+          >
+            ✕
+          </button>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-[480px]">
+            <InvitationCard
+              partnerOne={formData.brideName}
+              partnerTwo={formData.groomName}
+              weddingDate={formData.date}
+              location={formData.location}
+              type={formData.type}
+              imageOneUrl={brideCardImageUrl}
+              imageTwoUrl={groomCardImageUrl}
+              themeKey={formData.theme}
+              lang={cardLang}
+              cardStyle={formData.cardStyle}
+              portraitShape={portraitShape}
+              nameStyle={nameStyle}
+              eventTime={eventTime}
+              customQuote={customQuote || formData.message.trim()}
+              showOrnaments={showOrnaments}
+            />
+          </div>
+        </div>
+      )}
 
       {isMapModalOpen && (
         <MapPicker
