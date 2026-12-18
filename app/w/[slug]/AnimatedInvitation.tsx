@@ -77,8 +77,8 @@ export default function AnimatedInvitation({ wedding, theme, isPreview = false }
   const dayName = formatLocalizedDate(weddingDate, lang, { weekday: 'long' });
   const yearText = String(weddingDate.getFullYear());
 
-  const brideImg = wedding.image_one_url || '/bride.jpeg';
-  const groomImg = wedding.image_two_url || '/groom.jpeg';
+  const brideImg: string | null = wedding.image_one_url || null;
+  const groomImg: string | null = wedding.image_two_url || null;
 
   useEffect(() => {
     const targetDate = new Date(wedding.wedding_date).getTime();
