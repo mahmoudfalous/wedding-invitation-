@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import AnimatedInvitation from './AnimatedInvitation';
 import { supabase } from "@/app/lib/supabase";
 import { WEDDING_THEMES } from "@/app/constants/themes";
+import { formatLocalizedDate, hasArabic } from "@/app/lib/i18n";
 import { Metadata } from 'next';
 
 export const revalidate = 60;
@@ -18,42 +19,42 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const { data: wedding } = await supabase
     .from('weddings')
-    .select('partner_one, partner_two, wedding_date, location, image_one_url, card_image_url, type')
+    .select('partner_one, partner_two, wedding_date, location, type')
     .eq('slug', resolvedParams.slug)
     .single();
 
   if (!wedding) return { title: 'Invitation' };
 
-  const formattedDate = new Date(wedding.wedding_date).toLocaleDateString('en-US', {
-    month: 'long', day: 'numeric', year: 'numeric'
-  });
-  
-  const ogImage = wedding.card_image_url || wedding.image_one_url || 'https://images.unsplash.com/photo-1519225421980-715cb0215aed?q=80&w=1200&auto=format&fit=crop';
-  const eventType = wedding.type === 'engagement' ? 'Engagement' : 'Wedding';
+  const isAr = hasArabic(`${wedding.partner_one || ''} ${wedding.partner_two || ''} ${wedding.location || ''}`);
+  const formattedDate = formatLocalizedDate(wedding.wedding_date, isAr ? 'ar' : 'en');
+  const isEngagement = wedding.type === 'engagement';
+
+  const title = isAr
+    ? `${wedding.partner_one} و ${wedding.partner_two} — ${isEngagement ? 'دعوة خطوبة' : 'دعوة زفاف'}`
+    : `${wedding.partner_one} & ${wedding.partner_two} — ${isEngagement ? 'Engagement' : 'Wedding'} Invitation`;
+
+  const description = isAr
+    ? `يسعدنا دعوتكم لمشاركتنا فرحتنا يوم ${formattedDate} في ${wedding.location}.`
+    : `Join us on ${formattedDate} in ${wedding.location} to celebrate our special day.`;
+
+  const ogTitle = isAr
+    ? `${wedding.partner_one} و ${wedding.partner_two} يدعونكم للاحتفال معاً`
+    : `${wedding.partner_one} & ${wedding.partner_two} — ${isEngagement ? 'Engagement' : 'Wedding'} Celebration`;
 
   return {
-    title: `${wedding.partner_one} & ${wedding.partner_two} - ${eventType} Invitation`,
-    description: `Join us on ${formattedDate} in ${wedding.location} to celebrate our special day!`,
+    title,
+    description,
     keywords: ['wedding', 'engagement', 'invitation', wedding.partner_one, wedding.partner_two, wedding.location, 'digital invitation'],
     openGraph: {
-      title: `${wedding.partner_one} & ${wedding.partner_two} are getting ${wedding.type === 'engagement' ? 'engaged' : 'married'}!`,
-      description: `Join us on ${formattedDate} in ${wedding.location}. We can't wait to celebrate with you!`,
+      title: ogTitle,
+      description,
       type: 'website',
       siteName: 'ForeverInvites',
-      images: [
-        {
-          url: ogImage,
-          width: 1200,
-          height: 630,
-          alt: `${wedding.partner_one} & ${wedding.partner_two}`,
-        }
-      ]
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${wedding.partner_one} & ${wedding.partner_two}'s ${eventType}`,
-      description: `Join us on ${formattedDate} in ${wedding.location}.`,
-      images: [ogImage],
+      title: ogTitle,
+      description,
     },
     alternates: {
       canonical: `https://foreverinvites.com/w/${resolvedParams.slug}`,

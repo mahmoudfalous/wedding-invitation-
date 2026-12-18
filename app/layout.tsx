@@ -48,9 +48,23 @@ const tajawal = Tajawal({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://foreverinvites.com"),
   title: "ForeverInvites | Romantic Digital Wedding Invitations",
   description:
-    "Craft an unforgettable, poetic digital wedding or engagement invitation with luxury bilingual typography and cinematic GSAP motion.",
+    "Craft an unforgettable, poetic digital wedding or engagement invitation with luxury bilingual typography and bespoke opening reveals.",
+  openGraph: {
+    title: "ForeverInvites | Romantic Digital Wedding Invitations",
+    description:
+      "Craft an unforgettable, poetic digital wedding or engagement invitation with luxury bilingual typography and bespoke opening reveals.",
+    siteName: "ForeverInvites",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ForeverInvites | Romantic Digital Wedding Invitations",
+    description:
+      "Craft an unforgettable, poetic digital wedding or engagement invitation with luxury bilingual typography and bespoke opening reveals.",
+  },
 };
 
 export default function RootLayout({
