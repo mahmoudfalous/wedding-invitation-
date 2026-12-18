@@ -66,6 +66,9 @@ export default function IntroReveal({
   const promptRef = useRef<HTMLParagraphElement>(null);
   const loaderHudRef = useRef<HTMLDivElement>(null);
   const loaderBarRef = useRef<HTMLDivElement>(null);
+  const traceOverlayRef = useRef<SVGSVGElement>(null);
+  const tracePerimeterRef = useRef<SVGGeometryElement>(null);
+  const traceSeamRef = useRef<SVGLineElement>(null);
 
   const rotateXTo = useRef<((v: number) => void) | null>(null);
   const rotateYTo = useRef<((v: number) => void) | null>(null);
@@ -142,6 +145,23 @@ export default function IntroReveal({
         });
       }
 
+      // Continuous looping perimeter & center-seam light trace over all 14 covers
+      if (tracePerimeterRef.current) {
+        gsap.fromTo(
+          tracePerimeterRef.current,
+          { strokeDashoffset: 0 },
+          { strokeDashoffset: -100, duration: 3.2, repeat: -1, ease: 'none' }
+        );
+      }
+
+      if (traceSeamRef.current) {
+        gsap.fromTo(
+          traceSeamRef.current,
+          { strokeDashoffset: 28 },
+          { strokeDashoffset: -100, duration: 2.2, repeat: -1, ease: 'sine.inOut' }
+        );
+      }
+
       const particleEls = rootRef.current?.querySelectorAll('.gsap-particle');
       particleEls?.forEach((el, idx) => {
         const p = particles[idx];
@@ -199,6 +219,14 @@ export default function IntroReveal({
 
       if (promptRef.current) {
         tl.to(promptRef.current, { opacity: 0, y: 8, duration: 0.25, ease: 'power2.in' }, 0);
+      }
+
+      if (traceOverlayRef.current) {
+        tl.to(traceOverlayRef.current, { opacity: 1, duration: 0.15, ease: 'power2.out' }, 0).to(
+          traceOverlayRef.current,
+          { opacity: 0, duration: 0.45, ease: 'power2.in' },
+          0.35
+        );
       }
 
       if (loaderHudRef.current) {
@@ -503,6 +531,62 @@ export default function IntroReveal({
           ))}
         </div>
 
+        {/* Looping Perimeter & Center-Seam Light Trace Loader */}
+        <svg
+          ref={traceOverlayRef}
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] pointer-events-none z-[42] opacity-85"
+          style={{ filter: `drop-shadow(0 0 6px ${theme.glowHex})` }}
+        >
+          {activeAnimation === 'locket' ? (
+            <circle
+              ref={tracePerimeterRef as React.RefObject<SVGCircleElement>}
+              cx="50"
+              cy="50"
+              r="47"
+              fill="none"
+              stroke={theme.accentHex}
+              strokeWidth="1.5"
+              vectorEffect="non-scaling-stroke"
+              pathLength={100}
+              strokeDasharray="24 76"
+              strokeLinecap="round"
+            />
+          ) : (
+            <rect
+              ref={tracePerimeterRef as React.RefObject<SVGRectElement>}
+              x="1.5"
+              y="1.5"
+              width="97"
+              height="97"
+              rx="6"
+              ry="6"
+              fill="none"
+              stroke={theme.accentHex}
+              strokeWidth="1.5"
+              vectorEffect="non-scaling-stroke"
+              pathLength={100}
+              strokeDasharray="24 76"
+              strokeLinecap="round"
+            />
+          )}
+          <line
+            ref={traceSeamRef}
+            x1="50"
+            y1="2"
+            x2="50"
+            y2="98"
+            stroke={theme.accentHex}
+            strokeWidth="1.2"
+            vectorEffect="non-scaling-stroke"
+            pathLength={100}
+            strokeDasharray="26 74"
+            strokeLinecap="round"
+            opacity="0.8"
+          />
+        </svg>
+
         {/* Inner Invitation Letter */}
         <div
           ref={letterRef}
@@ -743,16 +827,16 @@ export default function IntroReveal({
             <div
               ref={leftPanelRef}
               style={{ transformOrigin: '0% 50%' }}
-              className="absolute inset-y-0 left-0 w-1/2 rounded-l-xl bg-gradient-to-r from-[#4b1620] to-[#6e2230] border border-amber-400/40 shadow-2xl z-30 flex items-center justify-end pr-3"
+              className="absolute inset-y-0 left-0 w-1/2 rounded-l-xl bg-gradient-to-r from-[#4b1620] to-[#6e2230] border border-amber-400/40 shadow-2xl z-30 flex items-center justify-end pr-11"
             >
-              <span className="text-amber-200/85 font-serif italic text-2xl font-bold">OUR</span>
+              <span className="text-amber-200/85 font-serif italic text-xl sm:text-2xl font-bold">OUR</span>
             </div>
             <div
               ref={rightPanelRef}
               style={{ transformOrigin: '100% 50%' }}
-              className="absolute inset-y-0 right-0 w-1/2 rounded-r-xl bg-gradient-to-l from-[#4b1620] to-[#6e2230] border border-amber-400/40 shadow-2xl z-30 flex items-center justify-start pl-3"
+              className="absolute inset-y-0 right-0 w-1/2 rounded-r-xl bg-gradient-to-l from-[#4b1620] to-[#6e2230] border border-amber-400/40 shadow-2xl z-30 flex items-center justify-start pl-11"
             >
-              <span className="text-amber-200/85 font-serif italic text-2xl font-bold">STORY</span>
+              <span className="text-amber-200/85 font-serif italic text-xl sm:text-2xl font-bold">STORY</span>
             </div>
             <div ref={sealRef} className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40">
               <div
