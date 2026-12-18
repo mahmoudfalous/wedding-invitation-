@@ -18,6 +18,23 @@ interface IntroRevealProps {
 const PARTICLE_COUNT = 26;
 const SPARK_ANGLES = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
 
+const REVEAL_LOADING_LABELS: Record<string, { en: string; ar: string }> = {
+  envelope: { en: 'Unsealing the silk envelope...', ar: 'جاري فتح المظروف الحريري...' },
+  waxSeal: { en: 'Breaking the royal wax seal...', ar: 'جاري فضّ الختم الشمعي...' },
+  ribbon: { en: 'Untying the satin ribbon...', ar: 'جاري حلّ الشريط الحريري...' },
+  glass: { en: 'Parting the frosted glass veil...', ar: 'جاري إزاحة الستار الزجاجي...' },
+  gate: { en: 'Opening the garden gates...', ar: 'جاري فتح بوابات الحديقة...' },
+  locket: { en: 'Unlocking the heirloom locket...', ar: 'جاري فتح القلادة الذهبية...' },
+  book: { en: 'Turning the first chapter...', ar: 'جاري فتح كتاب الحكاية...' },
+  curtain: { en: 'Drawing back the velvet curtains...', ar: 'جاري إزاحة الستائر المخملية...' },
+  scroll: { en: 'Unfurling the royal scroll...', ar: 'جاري بسط المخطوطة الملكية...' },
+  rose: { en: 'Blooming the velvet rose...', ar: 'جاري تفتّح الوردة المخملية...' },
+  butterfly: { en: 'Releasing the gilded butterflies...', ar: 'جاري إطلاق الفراشات الذهبية...' },
+  archway: { en: 'Opening the candlelit archway...', ar: 'جاري فتح القوس المضيء...' },
+  prism: { en: 'Refracting the crystal prism...', ar: 'جاري إشراق المنشور البلوري...' },
+  origami: { en: 'Unfolding the keepsake paper...', ar: 'جاري طيّ وفتح الدعوة الورقية...' },
+};
+
 export default function IntroReveal({
   wedding,
   theme,
@@ -47,11 +64,14 @@ export default function IntroReveal({
   const origamiRightRef = useRef<HTMLDivElement>(null);
   const sparkBurstRef = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLParagraphElement>(null);
+  const loaderHudRef = useRef<HTMLDivElement>(null);
+  const loaderBarRef = useRef<HTMLDivElement>(null);
 
   const rotateXTo = useRef<((v: number) => void) | null>(null);
   const rotateYTo = useRef<((v: number) => void) | null>(null);
 
   const [isOpening, setIsOpening] = useState(false);
+  const [openProgress, setOpenProgress] = useState(0);
   const [particles, setParticles] = useState<
     { left: number; size: number; isSparkle: boolean; duration: number; delay: number; drift: number }[]
   >([]);
@@ -67,7 +87,17 @@ export default function IntroReveal({
         drift: (Math.random() - 0.5) * 90,
       }))
     );
-  }, []);
+
+    // Preload couple portraits in background while guest views the cover
+    if (typeof window !== 'undefined') {
+      [wedding.image_one_url, wedding.image_two_url].forEach((url) => {
+        if (url) {
+          const img = new window.Image();
+          img.src = url;
+        }
+      });
+    }
+  }, [wedding.image_one_url, wedding.image_two_url]);
 
   const monogram = getMonogram(wedding.partner_one, wedding.partner_two);
   const p1Typo = getFieldTypography(wedding.partner_one, `${theme.fontTitle} italic`, 'font-amiri font-bold');
@@ -168,8 +198,38 @@ export default function IntroReveal({
       });
 
       if (promptRef.current) {
-        tl.to(promptRef.current, { opacity: 0, y: 10, duration: 0.3, ease: 'power2.in' }, 0);
+        tl.to(promptRef.current, { opacity: 0, y: 8, duration: 0.25, ease: 'power2.in' }, 0);
       }
+
+      if (loaderHudRef.current) {
+        tl.fromTo(
+          loaderHudRef.current,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' },
+          0.12
+        );
+      }
+
+      if (loaderBarRef.current) {
+        tl.fromTo(
+          loaderBarRef.current,
+          { scaleX: 0 },
+          { scaleX: 1, duration: 1.85, ease: 'power2.inOut' },
+          0.15
+        );
+      }
+
+      const progressProxy = { val: 0 };
+      tl.to(
+        progressProxy,
+        {
+          val: 100,
+          duration: 1.85,
+          ease: 'power2.inOut',
+          onUpdate: () => setOpenProgress(Math.round(progressProxy.val)),
+        },
+        0.15
+      );
 
       // Stage 1: Seal anticipation + golden stardust burst
       const sparks = sparkBurstRef.current?.querySelectorAll('.spark-dot');
@@ -883,14 +943,47 @@ export default function IntroReveal({
         )}
       </div>
 
-      <p
-        ref={promptRef}
-        className={`mt-12 text-xs sm:text-sm opacity-65 z-20 ${
-          isAr ? 'font-tajawal arabic-text' : `tracking-[0.28em] uppercase ${theme.fontBody}`
-        }`}
-      >
-        {tapToOpenLabel}
-      </p>
+      <div className="mt-10 h-14 flex flex-col items-center justify-center z-20 relative w-full max-w-xs px-4">
+        <p
+          ref={promptRef}
+          className={`text-xs sm:text-sm opacity-65 ${
+            isAr ? 'font-tajawal arabic-text' : `tracking-[0.28em] uppercase ${theme.fontBody}`
+          }`}
+        >
+          {tapToOpenLabel}
+        </p>
+
+        <div
+          ref={loaderHudRef}
+          className="absolute inset-x-4 top-0 flex flex-col items-center gap-2 opacity-0 pointer-events-none"
+        >
+          <div className="flex items-center justify-between w-full text-[11px]">
+            <span
+              className={`opacity-80 ${
+                isAr ? 'font-tajawal arabic-text' : `${theme.fontBody} tracking-wide`
+              }`}
+            >
+              {(REVEAL_LOADING_LABELS[activeAnimation] || REVEAL_LOADING_LABELS.envelope)[
+                isAr ? 'ar' : 'en'
+              ]}
+            </span>
+            <span className="font-mono font-semibold tabular-nums" style={{ color: theme.accentHex }}>
+              {openProgress}%
+            </span>
+          </div>
+          <div className={`w-full h-1.5 rounded-full overflow-hidden border ${theme.border} ${theme.cardBg}`}>
+            <div
+              ref={loaderBarRef}
+              className="w-full h-full origin-left rounded-full"
+              style={{
+                transform: 'scaleX(0)',
+                backgroundColor: theme.accentHex,
+                boxShadow: `0 0 10px ${theme.glowHex}`,
+              }}
+            />
+          </div>
+        </div>
+      </div>
     </main>
   );
 }
