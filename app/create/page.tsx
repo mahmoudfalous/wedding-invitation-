@@ -11,7 +11,8 @@ import {
 } from '@/app/constants/themes';
 import { supabase } from '@/app/lib/supabase';
 import { toPng } from 'html-to-image';
-import InvitationCard from '@/app/components/InvitationCard';
+import InvitationCard, { CardHighlightField } from '@/app/components/InvitationCard';
+import MobilePreviewSheet from '@/app/components/MobilePreviewSheet';
 import dynamic from 'next/dynamic';
 import AnimatedInvitation from '@/app/w/[slug]/AnimatedInvitation';
 import {
@@ -22,6 +23,7 @@ import {
   PortraitShape,
   ROMANTIC_CARD_QUOTES,
   arabicToLatinSlug,
+  detectCardLanguage,
 } from '@/app/lib/i18n';
 
 const MapPicker = dynamic(() => import('@/app/components/MapPicker'), {
@@ -78,7 +80,10 @@ export default function CreateWedding() {
   const [showOrnaments, setShowOrnaments] = useState(true);
   const [portraitShape, setPortraitShape] = useState<PortraitShape>('circle');
   const [nameStyle, setNameStyle] = useState<NameFontStyle>('classic');
-  const [mobilePreviewMode, setMobilePreviewMode] = useState<'peek' | 'full' | 'min'>('peek');
+  const [activeField, setActiveField] = useState<CardHighlightField>(null);
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [isDownloadingPng, setIsDownloadingPng] = useState(false);
+  const [desktopFading, setDesktopFading] = useState(false);
 
   const DEFAULT_FORM_DATA = {
     brideName: '',
@@ -163,8 +168,22 @@ export default function CreateWedding() {
     fetchSavedInvitations();
   }, []);
 
+  // Detect mobile virtual keyboard via visualViewport shrink
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const initialHeight = window.innerHeight;
+    const onResize = () => {
+      const ratio = vv.height / initialHeight;
+      setIsKeyboardOpen(ratio < 0.78);
+    };
+    vv.addEventListener('resize', onResize);
+    return () => vv.removeEventListener('resize', onResize);
+  }, []);
+
   const handleDownloadCard = async () => {
-    if (!cardRef.current) return;
+    if (!cardRef.current || isDownloadingPng) return;
+    setIsDownloadingPng(true);
     const safeFilename = `${arabicToLatinSlug(
       formData.brideName || 'wedding',
       formData.groomName || 'invitation',
@@ -206,6 +225,8 @@ export default function CreateWedding() {
       } catch (fallbackErr) {
         console.error('Failed to download card:', fallbackErr);
       }
+    } finally {
+      setIsDownloadingPng(false);
     }
   };
 
@@ -414,12 +435,47 @@ export default function CreateWedding() {
     ([, t]) => themeCategory === 'all' || t.category === themeCategory
   );
 
+  const resolvedLang =
+    cardLang === 'auto'
+      ? detectCardLanguage(formData.brideName, formData.groomName, formData.location)
+      : cardLang;
+  const isUiAr = resolvedLang === 'ar';
+
+  useEffect(() => {
+    setDesktopFading(true);
+    const t = setTimeout(() => setDesktopFading(false), 180);
+    return () => clearTimeout(t);
+  }, [formData.theme, formData.cardStyle, cardLang]);
+
   return (
     <main
       ref={studioRef}
+      dir={isUiAr ? 'rtl' : 'ltr'}
       style={{ backgroundImage: activeTheme.gradientCss }}
-      className={`min-h-screen ${activeTheme.bg} ${activeTheme.text} py-8 px-4 sm:px-8 relative transition-colors duration-700`}
+      className={`min-h-screen ${activeTheme.bg} ${activeTheme.text} pt-8 pb-36 lg:pb-12 px-4 sm:px-8 relative transition-colors duration-700`}
     >
+      {/* Offscreen full-resolution card for crisp PNG download & R2 export */}
+      <div className="fixed -left-[9999px] top-0 w-[480px] pointer-events-none" aria-hidden="true">
+        <InvitationCard
+          ref={cardRef}
+          isExport
+          partnerOne={formData.brideName}
+          partnerTwo={formData.groomName}
+          weddingDate={formData.date}
+          location={formData.location}
+          type={formData.type}
+          imageOneUrl={brideCardImageUrl}
+          imageTwoUrl={groomCardImageUrl}
+          themeKey={formData.theme}
+          lang={cardLang}
+          cardStyle={formData.cardStyle}
+          portraitShape={portraitShape}
+          nameStyle={nameStyle}
+          eventTime={eventTime}
+          customQuote={customQuote || formData.message.trim()}
+          showOrnaments={showOrnaments}
+        />
+      </div>
       <div className="max-w-6xl mx-auto">
         <div className="studio-stagger flex items-center justify-between mb-8">
           <button
@@ -553,8 +609,10 @@ export default function CreateWedding() {
                       dir="auto"
                       type="text"
                       value={formData.brideName}
-                      placeholder="e.g. Layla or ليلى"
+                      placeholder="e.g. سارة or Sara"
                       className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all font-serif text-lg`}
+                      onFocus={() => setActiveField('names')}
+                      onBlur={() => setActiveField(null)}
                       onChange={(e) => setFormData({ ...formData, brideName: e.target.value })}
                     />
                   </div>
@@ -567,8 +625,10 @@ export default function CreateWedding() {
                       dir="auto"
                       type="text"
                       value={formData.groomName}
-                      placeholder="e.g. Omar or عمر"
+                      placeholder="e.g. عمر or Omar"
                       className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all font-serif text-lg`}
+                      onFocus={() => setActiveField('names')}
+                      onBlur={() => setActiveField(null)}
                       onChange={(e) => setFormData({ ...formData, groomName: e.target.value })}
                     />
                   </div>
@@ -587,6 +647,8 @@ export default function CreateWedding() {
                       min={today}
                       value={formData.date}
                       className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all cursor-pointer`}
+                      onFocus={() => setActiveField('date')}
+                      onBlur={() => setActiveField(null)}
                       onChange={(e) => setFormData({ ...formData, date: e.target.value })}
                     />
                   </div>
@@ -596,6 +658,8 @@ export default function CreateWedding() {
                       type="time"
                       value={eventTime}
                       className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all cursor-pointer`}
+                      onFocus={() => setActiveField('date')}
+                      onBlur={() => setActiveField(null)}
                       onChange={(e) => setEventTime(e.target.value)}
                     />
                   </div>
@@ -608,6 +672,8 @@ export default function CreateWedding() {
                       value={formData.location}
                       placeholder="Cairo / قصر النيل"
                       className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all`}
+                      onFocus={() => setActiveField('location')}
+                      onBlur={() => setActiveField(null)}
                       onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                     />
                   </div>
@@ -657,6 +723,8 @@ export default function CreateWedding() {
                   value={formData.message}
                   placeholder="Optional poetic message in English or العربية..."
                   className={`w-full border-b-2 ${activeTheme.border} bg-transparent p-3 outline-none transition-all font-serif text-base resize-none`}
+                  onFocus={() => setActiveField('quote')}
+                  onBlur={() => setActiveField(null)}
                   onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                 />
               </div>
@@ -676,14 +744,14 @@ export default function CreateWedding() {
                   </label>
                 </div>
 
-                {/* 12 Card Layout Styles */}
-                <div className="studio-scroll grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[290px] overflow-y-auto pr-2">
+                {/* 12 Card Layout Styles — Horizontal Visual Thumbnail Carousel */}
+                <div className="studio-scroll flex gap-3 overflow-x-auto snap-x pb-2">
                   {CARD_STYLES.map((style) => (
                     <button
                       key={style.key}
                       type="button"
                       onClick={() => setFormData({ ...formData, cardStyle: style.key })}
-                      className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                      className={`snap-start shrink-0 p-2 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
                         formData.cardStyle === style.key
                           ? 'shadow-lg scale-[1.02]'
                           : `${activeTheme.border} opacity-80 hover:opacity-100`
@@ -694,12 +762,27 @@ export default function CreateWedding() {
                           : undefined
                       }
                     >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-base">{style.icon}</span>
-                        <span className="text-[10px] opacity-60 font-tajawal">{style.labelAr}</span>
+                      <div className="relative w-[108px] h-[142px] rounded-xl overflow-hidden border border-black/10 pointer-events-none">
+                        <div className="absolute top-0 left-0 w-[480px] origin-top-left scale-[0.225]">
+                          <InvitationCard
+                            partnerOne={formData.brideName}
+                            partnerTwo={formData.groomName}
+                            weddingDate={formData.date}
+                            location={formData.location}
+                            type={formData.type}
+                            themeKey={formData.theme}
+                            lang={cardLang}
+                            cardStyle={style.key}
+                            portraitShape={portraitShape}
+                            nameStyle={nameStyle}
+                            eventTime={eventTime}
+                            showOrnaments={showOrnaments}
+                          />
+                        </div>
                       </div>
-                      <p className="text-xs font-semibold leading-tight">{style.label}</p>
-                      <p className="text-[10px] opacity-60 mt-0.5 leading-tight">{style.description}</p>
+                      <span className="text-[11px] font-semibold leading-tight max-w-[108px] truncate">
+                        {isUiAr ? style.labelAr : style.label}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -842,13 +925,13 @@ export default function CreateWedding() {
                   </div>
                 </div>
 
-                <div className="studio-scroll grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[340px] overflow-y-auto pr-2">
+                <div className="studio-scroll grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[280px] overflow-y-auto pe-1">
                   {filteredThemes.map(([themeKey, themeStyles]) => (
                     <button
                       key={themeKey}
                       type="button"
                       onClick={() => setFormData({ ...formData, theme: themeKey })}
-                      className={`p-3 rounded-2xl border-2 transition-all flex flex-col items-start gap-1.5 text-left cursor-pointer ${
+                      className={`p-3 rounded-2xl border-2 transition-all flex flex-col items-start gap-2 text-start cursor-pointer ${
                         formData.theme === themeKey
                           ? 'shadow-lg scale-[1.01]'
                           : `${activeTheme.border} opacity-85 hover:opacity-100`
@@ -868,8 +951,9 @@ export default function CreateWedding() {
                           />
                         ))}
                       </div>
-                      <span className="text-xs font-semibold leading-tight">{themeStyles.name}</span>
-                      <span className="text-[10px] opacity-60 leading-tight">{themeStyles.tagline}</span>
+                      <span className="text-xs font-semibold leading-tight truncate w-full">
+                        {isUiAr ? themeStyles.nameAr : themeStyles.name}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -1063,63 +1147,55 @@ export default function CreateWedding() {
             </form>
           </div>
 
-          {/* STICKY LIVE CARD PREVIEW (Pinned above fields on mobile, sticky right column on desktop) */}
-          <div className="order-1 lg:order-2 lg:col-span-5 sticky top-2 lg:top-8 z-30 space-y-4">
-            <div className={`rounded-[2rem] p-4 sm:p-6 border ${activeTheme.border} ${activeTheme.cardBg} backdrop-blur-xl shadow-2xl`}>
-              <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
+          {/* DESKTOP STICKY LIVE CARD PREVIEW */}
+          <div className="hidden lg:block lg:order-2 lg:col-span-5 lg:sticky lg:top-8 z-30 space-y-4">
+            <div className={`rounded-[2rem] p-6 border ${activeTheme.border} ${activeTheme.cardBg} backdrop-blur-xl shadow-2xl`}>
+              <div className="flex items-center justify-between gap-2 mb-3">
                 <div>
-                  <h3 className={`font-serif text-base sm:text-lg italic ${activeTheme.accent}`}>Live Card Studio</h3>
-                  <p className="text-[11px] opacity-65 hidden sm:block">12 Styles • EN, العربية & Mixed AR+EN</p>
+                  <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>
+                    {isUiAr ? 'معاينة الكارت المباشرة' : 'Live Card Studio'}
+                  </h3>
+                  <p className="text-[11px] opacity-65">12 Styles • EN, العربية & Bilingual</p>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  {/* Mobile-only Preview Size Toggle */}
-                  <div className={`flex lg:hidden items-center rounded-full border ${activeTheme.border} p-0.5 text-[10px] font-semibold`}>
-                    {(
-                      [
-                        { key: 'peek', label: 'Peek' },
-                        { key: 'full', label: 'Full' },
-                        { key: 'min', label: 'Hide' },
-                      ] as const
-                    ).map((m) => (
-                      <button
-                        key={m.key}
-                        type="button"
-                        onClick={() => setMobilePreviewMode(m.key)}
-                        className={`px-2.5 py-1 rounded-full transition-all cursor-pointer ${
-                          mobilePreviewMode === m.key
-                            ? `${activeTheme.buttonBg} ${activeTheme.buttonText}`
-                            : 'opacity-70'
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleDownloadCard}
-                    className={`px-3.5 py-1.5 sm:px-4 sm:py-2 text-xs font-semibold uppercase tracking-wider rounded-full shadow transition-all hover:opacity-90 cursor-pointer ${activeTheme.buttonBg} ${activeTheme.buttonText}`}
-                  >
-                    📥 PNG
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={isDownloadingPng}
+                  onClick={handleDownloadCard}
+                  className={`px-4 py-2 text-xs font-semibold uppercase tracking-wider rounded-full shadow transition-all hover:opacity-90 cursor-pointer flex items-center gap-1.5 disabled:opacity-60 ${activeTheme.buttonBg} ${activeTheme.buttonText}`}
+                >
+                  {isDownloadingPng ? (
+                    <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <span>📥</span>
+                  )}
+                  <span>{isDownloadingPng ? 'Saving...' : 'PNG'}</span>
+                </button>
               </div>
 
-              <div
-                className={
-                  mobilePreviewMode === 'min'
-                    ? 'hidden lg:block'
-                    : mobilePreviewMode === 'peek'
-                    ? 'max-h-[300px] overflow-y-auto studio-scroll rounded-[1.5rem] lg:max-h-none lg:overflow-visible'
-                    : 'max-h-[75vh] overflow-y-auto studio-scroll rounded-[1.5rem] lg:max-h-none lg:overflow-visible'
-                }
-              >
+              {/* Desktop Quick Language Switcher Chips */}
+              <div className="flex items-center gap-1.5 mb-4">
+                {CARD_LANG_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setCardLang(opt.key)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
+                      cardLang === opt.key
+                        ? `${activeTheme.buttonBg} ${activeTheme.buttonText} border-transparent`
+                        : `${activeTheme.border} opacity-75 hover:opacity-100`
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className={`transition-opacity duration-200 ${desktopFading ? 'opacity-65' : 'opacity-100'}`}>
                 <InvitationCard
-                  ref={cardRef}
-                  partnerOne={formData.brideName || 'Bride'}
-                  partnerTwo={formData.groomName || 'Groom'}
+                  partnerOne={formData.brideName}
+                  partnerTwo={formData.groomName}
                   weddingDate={formData.date}
-                  location={formData.location || 'Venue / Location'}
+                  location={formData.location}
                   type={formData.type}
                   imageOneUrl={brideCardImageUrl}
                   imageTwoUrl={groomCardImageUrl}
@@ -1131,12 +1207,41 @@ export default function CreateWedding() {
                   eventTime={eventTime}
                   customQuote={customQuote || formData.message.trim()}
                   showOrnaments={showOrnaments}
+                  highlightField={activeField}
                 />
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* MOBILE DRAGGABLE 3-DETENT BOTTOM SHEET PREVIEW */}
+      <MobilePreviewSheet
+        partnerOne={formData.brideName}
+        partnerTwo={formData.groomName}
+        weddingDate={formData.date}
+        location={formData.location}
+        type={formData.type}
+        imageOneUrl={brideCardImageUrl}
+        imageTwoUrl={groomCardImageUrl}
+        themeKey={formData.theme}
+        onThemeChange={(k) => setFormData({ ...formData, theme: k })}
+        cardLang={cardLang}
+        onCardLangChange={setCardLang}
+        cardStyle={formData.cardStyle}
+        onCardStyleChange={(s) => setFormData({ ...formData, cardStyle: s })}
+        portraitShape={portraitShape}
+        nameStyle={nameStyle}
+        eventTime={eventTime}
+        customQuote={customQuote || formData.message.trim()}
+        showOrnaments={showOrnaments}
+        highlightField={activeField}
+        isKeyboardOpen={isKeyboardOpen}
+        isDownloadingPng={isDownloadingPng}
+        onDownloadPng={handleDownloadCard}
+        isUiAr={isUiAr}
+        activeTheme={activeTheme}
+      />
 
       {isMapModalOpen && (
         <MapPicker

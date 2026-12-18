@@ -16,6 +16,8 @@ import {
   getMonogram,
 } from '@/app/lib/i18n';
 
+export type CardHighlightField = 'names' | 'date' | 'location' | 'quote' | null;
+
 export interface InvitationCardProps {
   partnerOne: string;
   partnerTwo: string;
@@ -33,6 +35,8 @@ export interface InvitationCardProps {
   eventTime?: string;
   customQuote?: string;
   showOrnaments?: boolean;
+  highlightField?: CardHighlightField;
+  isExport?: boolean;
   className?: string;
 }
 
@@ -56,6 +60,8 @@ export const InvitationCard = React.memo(
         eventTime = '20:00',
         customQuote = '',
         showOrnaments = true,
+        highlightField = null,
+        isExport = false,
         className = '',
       },
       ref
@@ -74,16 +80,29 @@ export const InvitationCard = React.memo(
       const isEngagement = type === 'engagement';
       const hasImages = Boolean(imageOneUrl || imageTwoUrl);
 
-      const displayPartnerOne =
-        partnerOne === 'Bride' && isAr
-          ? 'العروس'
-          : partnerOne || (isAr ? 'العروس' : 'Bride');
-      const displayPartnerTwo =
-        partnerTwo === 'Groom' && isAr
-          ? 'العريس'
-          : partnerTwo || (isAr ? 'العريس' : 'Groom');
-      const displayLocation =
-        location === 'Venue / Location' && isAr ? 'الموقع والمكان' : location;
+      const isPlaceholderP1 = !partnerOne?.trim() || partnerOne === 'Bride';
+      const isPlaceholderP2 = !partnerTwo?.trim() || partnerTwo === 'Groom';
+      const isPlaceholderLoc = !location?.trim() || location === 'Venue / Location';
+      const isPlaceholderDate = !weddingDate?.trim();
+
+      const displayPartnerOne = !isPlaceholderP1
+        ? partnerOne
+        : isAr || isMixed
+        ? 'سارة'
+        : 'Sara';
+      const displayPartnerTwo = !isPlaceholderP2
+        ? partnerTwo
+        : isAr
+        ? 'عمر'
+        : 'Omar';
+      const displayLocation = !isPlaceholderLoc
+        ? location
+        : isAr
+        ? 'قصر النيل، القاهرة'
+        : isMixed
+        ? 'The White Garden • القاهرة'
+        : 'The White Garden, Cairo';
+      const effectiveDate = !isPlaceholderDate ? weddingDate : '2026-10-24';
 
       const latinNameClass =
         nameStyle === 'script'
@@ -111,11 +130,21 @@ export const InvitationCard = React.memo(
 
       const tEn = TRANSLATIONS.en;
       const tAr = TRANSLATIONS.ar;
-      const formattedEnDate = formatLocalizedDate(weddingDate, 'en');
-      const formattedArDate = formatLocalizedDate(weddingDate, 'ar');
+      const formattedEnDate = formatLocalizedDate(effectiveDate, 'en');
+      const formattedArDate = formatLocalizedDate(effectiveDate, 'ar');
       const formattedTime = formatEventTime(eventTime, resolvedLang);
       const monogram = getMonogram(displayPartnerOne, displayPartnerTwo);
       const connector = isAr ? 'و' : isMixed ? '♥' : '&';
+
+      const activeHighlight = !isExport ? highlightField : null;
+      const highlightBoxStyle = (field: CardHighlightField) =>
+        activeHighlight === field
+          ? {
+              boxShadow: `0 0 0 2px ${theme.accentHex}, 0 0 18px ${theme.glowHex}55`,
+              backgroundColor: `${theme.accentHex}12`,
+              borderRadius: '1rem',
+            }
+          : undefined;
 
       const renderFrameDecoration = () => {
         if (cardStyle === 'minimalLuxe') {
@@ -447,7 +476,7 @@ export const InvitationCard = React.memo(
           ref={ref}
           id="invitation-card-export"
           dir={dir}
-          className={`relative w-full max-w-full sm:max-w-[480px] mx-auto overflow-hidden ${
+          className={`relative w-full max-w-full sm:max-w-[480px] mx-auto overflow-hidden transition-all duration-300 ${
             cardStyle === 'editorial' || cardStyle === 'vintageStamp' ? 'rounded-xl' : 'rounded-[2rem]'
           } border shadow-2xl px-6 py-8 sm:px-9 sm:py-10 flex flex-col justify-between items-center text-center ${
             theme.bg
@@ -540,47 +569,52 @@ export const InvitationCard = React.memo(
 
           {/* Couple Names & Portraits Section */}
           <div className="relative z-10 my-auto flex flex-col items-center justify-center w-full px-2 py-3">
-            <h1
-              className={`${
-                nameStyle === 'script'
-                  ? 'text-4xl sm:text-5xl'
-                  : cardStyle === 'editorial' || nameStyle === 'grand'
-                  ? 'text-4xl sm:text-5xl'
-                  : 'text-3xl sm:text-4xl md:text-[2.75rem]'
-              } leading-[1.25] py-0.5 bidi-isolate ${p1Typo.className}`}
+            <div
+              className="flex flex-col items-center w-full px-3 py-1.5 transition-all duration-300"
+              style={highlightBoxStyle('names')}
             >
-              <bdi dir={p1Typo.dir}>{displayPartnerOne}</bdi>
-            </h1>
-
-            <div className="my-2 flex items-center justify-center gap-4 w-full">
-              <span className="w-12 h-px opacity-35" style={{ backgroundColor: theme.accentHex }} />
-              <span
-                className={`text-xl sm:text-2xl ${
-                  connector === 'و' ? 'font-amiri arabic-text font-bold' : 'font-script'
-                }`}
-                style={{ color: theme.accentHex }}
+              <h1
+                className={`${
+                  nameStyle === 'script'
+                    ? 'text-4xl sm:text-5xl'
+                    : cardStyle === 'editorial' || nameStyle === 'grand'
+                    ? 'text-4xl sm:text-5xl'
+                    : 'text-3xl sm:text-4xl md:text-[2.75rem]'
+                } leading-[1.25] py-0.5 bidi-isolate ${isPlaceholderP1 ? 'opacity-55' : ''} ${p1Typo.className}`}
               >
-                {connector}
-              </span>
-              <span className="w-12 h-px opacity-35" style={{ backgroundColor: theme.accentHex }} />
-            </div>
+                <bdi dir={p1Typo.dir}>{displayPartnerOne}</bdi>
+              </h1>
 
-            <h1
-              className={`${
-                nameStyle === 'script'
-                  ? 'text-4xl sm:text-5xl'
-                  : cardStyle === 'editorial' || nameStyle === 'grand'
-                  ? 'text-4xl sm:text-5xl'
-                  : 'text-3xl sm:text-4xl md:text-[2.75rem]'
-              } leading-[1.25] py-0.5 bidi-isolate ${p2Typo.className}`}
-            >
-              <bdi dir={p2Typo.dir}>{displayPartnerTwo}</bdi>
-            </h1>
+              <div className="my-2 flex items-center justify-center gap-4 w-full">
+                <span className="w-12 h-px opacity-35" style={{ backgroundColor: theme.accentHex }} />
+                <span
+                  className={`text-xl sm:text-2xl ${
+                    connector === 'و' ? 'font-amiri arabic-text font-bold' : 'font-script'
+                  }`}
+                  style={{ color: theme.accentHex }}
+                >
+                  {connector}
+                </span>
+                <span className="w-12 h-px opacity-35" style={{ backgroundColor: theme.accentHex }} />
+              </div>
+
+              <h1
+                className={`${
+                  nameStyle === 'script'
+                    ? 'text-4xl sm:text-5xl'
+                    : cardStyle === 'editorial' || nameStyle === 'grand'
+                    ? 'text-4xl sm:text-5xl'
+                    : 'text-3xl sm:text-4xl md:text-[2.75rem]'
+                } leading-[1.25] py-0.5 bidi-isolate ${isPlaceholderP2 ? 'opacity-55' : ''} ${p2Typo.className}`}
+              >
+                <bdi dir={p2Typo.dir}>{displayPartnerTwo}</bdi>
+              </h1>
+            </div>
 
             {customQuote && (
               <p
-                className={`mt-3 text-xs sm:text-sm opacity-85 max-w-[330px] leading-relaxed line-clamp-3 bidi-isolate ${quoteTypo.className}`}
-                style={{ color: theme.accentHex }}
+                className={`mt-3 text-xs sm:text-sm opacity-85 max-w-[330px] leading-relaxed line-clamp-3 px-3 py-1 transition-all duration-300 bidi-isolate ${quoteTypo.className}`}
+                style={{ color: theme.accentHex, ...highlightBoxStyle('quote') }}
               >
                 <bdi dir={quoteTypo.dir}>{customQuote}</bdi>
               </p>
@@ -594,45 +628,57 @@ export const InvitationCard = React.memo(
             className="relative z-10 mb-1 w-full pt-5 border-t flex flex-col items-center gap-2.5"
             style={{ borderColor: `${theme.accentHex}30` }}
           >
-            {isMixed ? (
-              <div className="flex flex-col items-center gap-1">
-                <div dir="rtl" className="font-tajawal arabic-text text-sm sm:text-base font-bold">
-                  {formattedArDate}
+            <div
+              className={`flex flex-col items-center gap-2 px-3 py-1.5 transition-all duration-300 ${
+                isPlaceholderDate ? 'opacity-60' : ''
+              }`}
+              style={highlightBoxStyle('date')}
+            >
+              {isMixed ? (
+                <div className="flex flex-col items-center gap-1">
+                  <div dir="rtl" className="font-tajawal arabic-text text-sm sm:text-base font-bold">
+                    {formattedArDate}
+                  </div>
+                  <div dir="ltr" className={`text-xs sm:text-sm tracking-[0.14em] uppercase opacity-80 ${theme.fontBody}`}>
+                    {formattedEnDate}
+                  </div>
                 </div>
-                <div dir="ltr" className={`text-xs sm:text-sm tracking-[0.14em] uppercase opacity-80 ${theme.fontBody}`}>
-                  {formattedEnDate}
+              ) : (
+                <div
+                  className={
+                    isAr
+                      ? 'font-tajawal arabic-text text-sm sm:text-base font-bold'
+                      : `text-xs sm:text-sm tracking-[0.18em] uppercase font-medium ${theme.fontBody}`
+                  }
+                >
+                  {isAr ? formattedArDate : formattedEnDate}
                 </div>
-              </div>
-            ) : (
-              <div
-                className={
-                  isAr
-                    ? 'font-tajawal arabic-text text-sm sm:text-base font-bold'
-                    : `text-xs sm:text-sm tracking-[0.18em] uppercase font-medium ${theme.fontBody}`
-                }
-              >
-                {isAr ? formattedArDate : formattedEnDate}
-              </div>
-            )}
+              )}
 
-            {/* Time Pill */}
-            <div className="flex items-center justify-center">
-              <span
-                className={`px-4 py-1 rounded-full border text-xs font-semibold shadow-sm ${theme.cardBg} ${
-                  isAr ? 'font-tajawal arabic-text' : isMixed ? 'font-tajawal' : theme.fontBody
-                }`}
-                style={{
-                  borderColor: `${theme.accentHex}55`,
-                  color: theme.accentHex,
-                }}
-              >
-                {formattedTime}
-              </span>
+              {/* Time Pill */}
+              <div className="flex items-center justify-center">
+                <span
+                  className={`px-4 py-1 rounded-full border text-xs font-semibold shadow-sm ${theme.cardBg} ${
+                    isAr ? 'font-tajawal arabic-text' : isMixed ? 'font-tajawal' : theme.fontBody
+                  }`}
+                  style={{
+                    borderColor: `${theme.accentHex}55`,
+                    color: theme.accentHex,
+                  }}
+                >
+                  {formattedTime}
+                </span>
+              </div>
             </div>
 
             {/* Venue / Location */}
             {displayLocation && (
-              <div className="mt-1 flex flex-col items-center gap-0.5 max-w-[92%]">
+              <div
+                className={`mt-1 flex flex-col items-center gap-0.5 max-w-[92%] px-3 py-1 transition-all duration-300 ${
+                  isPlaceholderLoc ? 'opacity-55' : ''
+                }`}
+                style={highlightBoxStyle('location')}
+              >
                 {isMixed ? (
                   <span className="text-[10px] opacity-80 font-tajawal arabic-text" style={{ color: theme.accentHex }}>
                     {tAr.cardVenueLabel} • {tEn.cardVenueLabel}
