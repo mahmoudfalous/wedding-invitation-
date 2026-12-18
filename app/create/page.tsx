@@ -78,6 +78,7 @@ export default function CreateWedding() {
   const [showOrnaments, setShowOrnaments] = useState(true);
   const [portraitShape, setPortraitShape] = useState<PortraitShape>('circle');
   const [nameStyle, setNameStyle] = useState<NameFontStyle>('classic');
+  const [mobilePreviewMode, setMobilePreviewMode] = useState<'peek' | 'full' | 'min'>('peek');
 
   const DEFAULT_FORM_DATA = {
     brideName: '',
@@ -437,10 +438,10 @@ export default function CreateWedding() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* LEFT COLUMN: STUDIO FORM */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* STUDIO FORM (Below preview on mobile, left column on desktop) */}
           <div
-            className={`lg:col-span-7 ${activeTheme.cardBg} backdrop-blur-lg p-6 sm:p-10 rounded-[2rem] shadow-2xl border ${activeTheme.border} transition-colors duration-700`}
+            className={`order-2 lg:order-1 lg:col-span-7 ${activeTheme.cardBg} backdrop-blur-lg p-6 sm:p-10 rounded-[2rem] shadow-2xl border ${activeTheme.border} transition-colors duration-700`}
           >
             {savedInvitations.length > 0 && !editingSlug && (
               <div className="studio-stagger mb-8">
@@ -1062,41 +1063,76 @@ export default function CreateWedding() {
             </form>
           </div>
 
-          {/* RIGHT COLUMN: STICKY LIVE CARD PREVIEW */}
-          <div className="lg:col-span-5 lg:sticky lg:top-8 space-y-4">
-            <div className={`rounded-[2rem] p-5 sm:p-6 border ${activeTheme.border} ${activeTheme.cardBg} shadow-2xl`}>
-              <div className="flex items-center justify-between gap-3 mb-4">
+          {/* STICKY LIVE CARD PREVIEW (Pinned above fields on mobile, sticky right column on desktop) */}
+          <div className="order-1 lg:order-2 lg:col-span-5 sticky top-2 lg:top-8 z-30 space-y-4">
+            <div className={`rounded-[2rem] p-4 sm:p-6 border ${activeTheme.border} ${activeTheme.cardBg} backdrop-blur-xl shadow-2xl`}>
+              <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
                 <div>
-                  <h3 className={`font-serif text-lg italic ${activeTheme.accent}`}>Live Card Studio</h3>
-                  <p className="text-xs opacity-65">6 Styles • EN, العربية & Mixed AR+EN</p>
+                  <h3 className={`font-serif text-base sm:text-lg italic ${activeTheme.accent}`}>Live Card Studio</h3>
+                  <p className="text-[11px] opacity-65 hidden sm:block">12 Styles • EN, العربية & Mixed AR+EN</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleDownloadCard}
-                  className={`px-4 py-2 text-xs font-semibold uppercase tracking-wider rounded-full shadow transition-all hover:opacity-90 cursor-pointer ${activeTheme.buttonBg} ${activeTheme.buttonText}`}
-                >
-                  📥 PNG
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {/* Mobile-only Preview Size Toggle */}
+                  <div className={`flex lg:hidden items-center rounded-full border ${activeTheme.border} p-0.5 text-[10px] font-semibold`}>
+                    {(
+                      [
+                        { key: 'peek', label: 'Peek' },
+                        { key: 'full', label: 'Full' },
+                        { key: 'min', label: 'Hide' },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.key}
+                        type="button"
+                        onClick={() => setMobilePreviewMode(m.key)}
+                        className={`px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                          mobilePreviewMode === m.key
+                            ? `${activeTheme.buttonBg} ${activeTheme.buttonText}`
+                            : 'opacity-70'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDownloadCard}
+                    className={`px-3.5 py-1.5 sm:px-4 sm:py-2 text-xs font-semibold uppercase tracking-wider rounded-full shadow transition-all hover:opacity-90 cursor-pointer ${activeTheme.buttonBg} ${activeTheme.buttonText}`}
+                  >
+                    📥 PNG
+                  </button>
+                </div>
               </div>
 
-              <InvitationCard
-                ref={cardRef}
-                partnerOne={formData.brideName || 'Bride'}
-                partnerTwo={formData.groomName || 'Groom'}
-                weddingDate={formData.date}
-                location={formData.location || 'Venue / Location'}
-                type={formData.type}
-                imageOneUrl={brideCardImageUrl}
-                imageTwoUrl={groomCardImageUrl}
-                themeKey={formData.theme}
-                lang={cardLang}
-                cardStyle={formData.cardStyle}
-                portraitShape={portraitShape}
-                nameStyle={nameStyle}
-                eventTime={eventTime}
-                customQuote={customQuote || formData.message.trim()}
-                showOrnaments={showOrnaments}
-              />
+              <div
+                className={
+                  mobilePreviewMode === 'min'
+                    ? 'hidden lg:block'
+                    : mobilePreviewMode === 'peek'
+                    ? 'max-h-[300px] overflow-y-auto studio-scroll rounded-[1.5rem] lg:max-h-none lg:overflow-visible'
+                    : 'max-h-[75vh] overflow-y-auto studio-scroll rounded-[1.5rem] lg:max-h-none lg:overflow-visible'
+                }
+              >
+                <InvitationCard
+                  ref={cardRef}
+                  partnerOne={formData.brideName || 'Bride'}
+                  partnerTwo={formData.groomName || 'Groom'}
+                  weddingDate={formData.date}
+                  location={formData.location || 'Venue / Location'}
+                  type={formData.type}
+                  imageOneUrl={brideCardImageUrl}
+                  imageTwoUrl={groomCardImageUrl}
+                  themeKey={formData.theme}
+                  lang={cardLang}
+                  cardStyle={formData.cardStyle}
+                  portraitShape={portraitShape}
+                  nameStyle={nameStyle}
+                  eventTime={eventTime}
+                  customQuote={customQuote || formData.message.trim()}
+                  showOrnaments={showOrnaments}
+                />
+              </div>
             </div>
           </div>
         </div>
