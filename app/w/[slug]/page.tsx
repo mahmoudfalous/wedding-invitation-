@@ -57,7 +57,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description,
     },
     alternates: {
-      canonical: `https://foreverinvites.com/w/${resolvedParams.slug}`,
+      canonical: `/w/${resolvedParams.slug}`,
     }
   };
 }

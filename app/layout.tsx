@@ -47,12 +47,21 @@ const tajawal = Tajawal({
   subsets: ["arabic", "latin"],
 });
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "http://localhost:3000");
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://foreverinvites.com"),
+  metadataBase: new URL(siteUrl),
   title: "ForeverInvites | Romantic Digital Wedding Invitations",
   description:
     "Craft an unforgettable, poetic digital wedding or engagement invitation with luxury bilingual typography and bespoke opening reveals.",
   openGraph: {
+    url: "/",
     title: "ForeverInvites | Romantic Digital Wedding Invitations",
     description:
       "Craft an unforgettable, poetic digital wedding or engagement invitation with luxury bilingual typography and bespoke opening reveals.",
