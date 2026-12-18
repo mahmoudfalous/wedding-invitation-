@@ -14,12 +14,20 @@ interface Props {
   params: Promise<{ slug: string }>;
 }
 
+function StarSvg({ color }: { color: string }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill={color}>
+      <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
+    </svg>
+  );
+}
+
 export default async function Image({ params }: Props) {
   const { slug } = await params;
 
   const { data: wedding } = await supabase
     .from('weddings')
-    .select('partner_one, partner_two, wedding_date, location, theme, type')
+    .select('partner_one, partner_two, wedding_date, location, theme, type, card_image_url')
     .eq('slug', slug)
     .single();
 
@@ -54,20 +62,123 @@ export default async function Image({ params }: Props) {
   const textColor = theme.isDark ? '#f8f4ee' : '#261e19';
   const mutedColor = theme.isDark ? 'rgba(248, 244, 238, 0.72)' : 'rgba(38, 30, 25, 0.68)';
 
-  const isAr = hasArabic(`${wedding.partner_one || ''} ${wedding.partner_two || ''} ${wedding.location || ''}`);
   const isEngagement = wedding.type === 'engagement';
-  const formattedDate = formatLocalizedDate(wedding.wedding_date, isAr ? 'ar' : 'en');
-  const connector = isAr ? 'و' : '&';
+  const formattedEnDate = formatLocalizedDate(wedding.wedding_date, 'en');
+  const hasAnyArabic = hasArabic(
+    `${wedding.partner_one || ''} ${wedding.partner_two || ''} ${wedding.location || ''}`
+  );
 
-  const headerLabel = isAr
-    ? isEngagement
-      ? 'دعوة حفل خطوبة'
-      : 'دعوة حفل زفاف'
-    : isEngagement
+  // If the couple has a pre-rendered keepsake PNG card (especially Arabic / Mixed),
+  // showcase it inside a luxury 1200x630 theme-matched frame so Satori never hits Arabic GSUB errors.
+  if (wedding.card_image_url) {
+    return new ImageResponse(
+      (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '56px',
+            backgroundColor: theme.bgHex,
+            backgroundImage: `radial-gradient(circle at 30% 20%, ${theme.accentHex}29 0%, transparent 65%)`,
+            color: textColor,
+            position: 'relative',
+            padding: '44px 64px',
+            fontFamily: 'Georgia, serif',
+          }}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              top: '20px',
+              left: '20px',
+              right: '20px',
+              bottom: '20px',
+              border: `1.5px solid ${theme.accentHex}55`,
+              borderRadius: '24px',
+              display: 'flex',
+            }}
+          />
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-start',
+              justifyContent: 'center',
+              maxWidth: '500px',
+              gap: '16px',
+            }}
+          >
+            <div
+              style={{
+                fontSize: 15,
+                letterSpacing: '0.3em',
+                color: theme.accentHex,
+                display: 'flex',
+              }}
+            >
+              {isEngagement ? 'ENGAGEMENT INVITATION' : 'WEDDING INVITATION'}
+            </div>
+            <div
+              style={{
+                fontSize: 48,
+                lineHeight: 1.15,
+                color: textColor,
+                display: 'flex',
+              }}
+            >
+              {isEngagement ? 'A Promise of Forever' : 'Forever Begins Here'}
+            </div>
+            <div
+              style={{
+                fontSize: 22,
+                fontStyle: 'italic',
+                color: mutedColor,
+                display: 'flex',
+              }}
+            >
+              {formattedEnDate}
+            </div>
+            <div
+              style={{
+                marginTop: '12px',
+                fontSize: 13,
+                letterSpacing: '0.26em',
+                color: theme.accentHex,
+                display: 'flex',
+              }}
+            >
+              FOREVERINVITES | SAVE THE DATE
+            </div>
+          </div>
+
+          <img
+            src={wedding.card_image_url}
+            alt="Invitation Card"
+            style={{
+              height: '510px',
+              width: '390px',
+              objectFit: 'contain',
+              borderRadius: '22px',
+              border: `2px solid ${theme.accentHex}66`,
+            }}
+          />
+        </div>
+      ),
+      { ...size }
+    );
+  }
+
+  const displayP1 = hasArabic(wedding.partner_one) ? 'Our Special Day' : wedding.partner_one;
+  const displayP2 = hasArabic(wedding.partner_two) ? 'With Love' : wedding.partner_two;
+  const displayLocation = hasArabic(wedding.location) ? '' : wedding.location;
+
+  const headerLabel = isEngagement
     ? 'THE ENGAGEMENT CELEBRATION OF'
     : 'THE WEDDING CELEBRATION OF';
-
-  const footerLabel = isAr ? 'فورايفر إنفايتس • احفظوا الموعد' : 'FOREVERINVITES • SAVE THE DATE';
 
   return new ImageResponse(
     (
@@ -113,11 +224,19 @@ export default async function Image({ params }: Props) {
           }}
         />
 
-        {/* Corner Stars */}
-        <div style={{ position: 'absolute', top: '44px', left: '48px', fontSize: 16, color: theme.accentHex, display: 'flex' }}>✦</div>
-        <div style={{ position: 'absolute', top: '44px', right: '48px', fontSize: 16, color: theme.accentHex, display: 'flex' }}>✦</div>
-        <div style={{ position: 'absolute', bottom: '44px', left: '48px', fontSize: 16, color: theme.accentHex, display: 'flex' }}>✦</div>
-        <div style={{ position: 'absolute', bottom: '44px', right: '48px', fontSize: 16, color: theme.accentHex, display: 'flex' }}>✦</div>
+        {/* Corner SVG Stars */}
+        <div style={{ position: 'absolute', top: '44px', left: '48px', display: 'flex' }}>
+          <StarSvg color={theme.accentHex} />
+        </div>
+        <div style={{ position: 'absolute', top: '44px', right: '48px', display: 'flex' }}>
+          <StarSvg color={theme.accentHex} />
+        </div>
+        <div style={{ position: 'absolute', bottom: '44px', left: '48px', display: 'flex' }}>
+          <StarSvg color={theme.accentHex} />
+        </div>
+        <div style={{ position: 'absolute', bottom: '44px', right: '48px', display: 'flex' }}>
+          <StarSvg color={theme.accentHex} />
+        </div>
 
         {/* Header */}
         <div
@@ -131,8 +250,8 @@ export default async function Image({ params }: Props) {
         >
           <div
             style={{
-              fontSize: isAr ? 22 : 15,
-              letterSpacing: isAr ? '0px' : '0.32em',
+              fontSize: 15,
+              letterSpacing: '0.32em',
               color: theme.accentHex,
               display: 'flex',
             }}
@@ -141,7 +260,9 @@ export default async function Image({ params }: Props) {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
             <div style={{ width: '64px', height: '1px', backgroundColor: `${theme.accentHex}66`, display: 'flex' }} />
-            <div style={{ fontSize: 15, color: theme.accentHex, display: 'flex' }}>❦</div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill={theme.accentHex}>
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+            </svg>
             <div style={{ width: '64px', height: '1px', backgroundColor: `${theme.accentHex}66`, display: 'flex' }} />
           </div>
         </div>
@@ -158,36 +279,23 @@ export default async function Image({ params }: Props) {
             maxWidth: '960px',
           }}
         >
-          <div
-            style={{
-              fontSize: 66,
-              lineHeight: 1.15,
-              color: textColor,
-              display: 'flex',
-            }}
-          >
-            {wedding.partner_one}
-          </div>
-          <div
-            style={{
-              fontSize: 34,
-              fontStyle: isAr ? 'normal' : 'italic',
-              color: theme.accentHex,
-              display: 'flex',
-            }}
-          >
-            {connector}
-          </div>
-          <div
-            style={{
-              fontSize: 66,
-              lineHeight: 1.15,
-              color: textColor,
-              display: 'flex',
-            }}
-          >
-            {wedding.partner_two}
-          </div>
+          {hasAnyArabic ? (
+            <div style={{ fontSize: 56, lineHeight: 1.15, color: textColor, display: 'flex' }}>
+              {isEngagement ? 'Engagement Celebration' : 'Wedding Celebration'}
+            </div>
+          ) : (
+            <>
+              <div style={{ fontSize: 66, lineHeight: 1.15, color: textColor, display: 'flex' }}>
+                {displayP1}
+              </div>
+              <div style={{ fontSize: 34, fontStyle: 'italic', color: theme.accentHex, display: 'flex' }}>
+                &
+              </div>
+              <div style={{ fontSize: 66, lineHeight: 1.15, color: textColor, display: 'flex' }}>
+                {displayP2}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Date, Venue & Footer */}
@@ -202,39 +310,27 @@ export default async function Image({ params }: Props) {
             borderTop: `1px solid ${theme.accentHex}38`,
           }}
         >
-          <div
-            style={{
-              fontSize: 22,
-              color: textColor,
-              display: 'flex',
-            }}
-          >
-            {formattedDate}
+          <div style={{ fontSize: 22, color: textColor, display: 'flex' }}>
+            {formattedEnDate}
           </div>
 
-          {wedding.location && (
-            <div
-              style={{
-                fontSize: 18,
-                color: mutedColor,
-                display: 'flex',
-              }}
-            >
-              {wedding.location}
+          {displayLocation && (
+            <div style={{ fontSize: 18, color: mutedColor, display: 'flex' }}>
+              {displayLocation}
             </div>
           )}
 
           <div
             style={{
               fontSize: 12,
-              letterSpacing: isAr ? '0px' : '0.28em',
+              letterSpacing: '0.28em',
               color: theme.accentHex,
               opacity: 0.75,
               marginTop: '4px',
               display: 'flex',
             }}
           >
-            {footerLabel}
+            FOREVERINVITES | SAVE THE DATE
           </div>
         </div>
       </div>
